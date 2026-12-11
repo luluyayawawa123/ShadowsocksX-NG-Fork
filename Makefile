@@ -18,7 +18,8 @@ debug-dmg release-dmg:
 	t="$(TARGET)" && t="`tr '[:lower:]' '[:upper:]' <<< $${t:0:1}`$${t:1}" \
 	  && rm -rf build/$${t}/ShadowsocksX-NG/ \
 	  && mkdir build/$${t}/ShadowsocksX-NG \
-	  && cp -r build/$${t}/ShadowsocksX-NG.app build/$${t}/ShadowsocksX-NG/ \
+	  && ditto build/$${t}/ShadowsocksX-NG.app build/$${t}/ShadowsocksX-NG/ShadowsocksX-NG.app \
+	  && codesign --verify --deep --strict build/$${t}/ShadowsocksX-NG/ShadowsocksX-NG.app \
 	  && ln -s /Applications build/$${t}/ShadowsocksX-NG/Applications \
 	  && hdiutil create build/$${t}/ShadowsocksX-NG.dmg -ov -volname "ShadowsocksX-NG" -fs HFS+ -srcfolder build/$${t}/ShadowsocksX-NG/ \
           && rm -rf build/$${t}/ShadowsocksX-NG/
