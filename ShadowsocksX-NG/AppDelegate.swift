@@ -313,7 +313,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSUserNotificationCenterDele
                 if let error = error { finished(error); return }
                 if enabled {
                     if policy == "auto" || policy == "mainland" {
-                        guard GeneratePACFile() else { finished(RuleStore.failure("PAC 生成失败。请检查规则文件、磁盘空间和权限。")); return }
+                        guard GeneratePACFile() else { finished(RuleStore.failure(PACGenerationError ?? "PAC 生成失败。请检查规则文件、磁盘空间和权限。")); return }
                         ProxyConfHelper.enablePACProxy()
                     } else if policy == "global" { ProxyConfHelper.enableGlobalProxy() }
                     else if policy == "externalPAC" { ProxyConfHelper.enableExternalPACProxy() }
@@ -326,7 +326,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSUserNotificationCenterDele
 
     func updateRoutingRules() {
         RuleStore.shared.update { done in
-            guard GeneratePACFile() else { done(RuleStore.failure("PAC 生成失败，请检查磁盘空间、权限和自定义规则。")); return }
+            guard GeneratePACFile() else { done(RuleStore.failure(PACGenerationError ?? "PAC 生成失败，请检查磁盘空间、权限和自定义规则。")); return }
             self.applyRoutingConfiguration(recoverOnFailure: false, completion: done)
         }
     }

@@ -52,6 +52,22 @@ enum RuleKind: String, CaseIterable {
     }
 }
 
+// Lossless front coding keeps the full mainland list below browser PAC size limits.
+// Reverse domains so shared suffixes become shared prefixes; encode prefix length in hex.
+func compactPACDomains(_ domains: [String]) -> String {
+    let reversed = domains.map { String($0.reversed()) }.sorted()
+    var previous: [UInt8] = []; var records: [String] = []
+    for domain in reversed {
+        let bytes = Array(domain.utf8)
+        var common = 0
+        while common < min(previous.count, bytes.count) && previous[common] == bytes[common] { common += 1 }
+        let tail = String(decoding: bytes.dropFirst(common), as: UTF8.self)
+        records.append(String(common, radix: 16) + "." + tail)
+        previous = bytes
+    }
+    return records.joined(separator: "|")
+}
+
 enum RuleReplacement { case same, older, unknown, replace }
 
 struct RuleVersion: Codable {

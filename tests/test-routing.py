@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Offline tests only. No VPN, route, DNS or system-proxy changes."""
-import json, os, pathlib, subprocess, tempfile
+import json, os, pathlib, subprocess, tempfile, base64
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory(prefix='ss-ng-tests-') as directory:
     tmp=pathlib.Path(directory)
@@ -43,12 +43,18 @@ with tempfile.TemporaryDirectory(prefix='ss-ng-tests-') as directory:
     assert subprocess.run([str(harness),str(path)],stdout=subprocess.DEVNULL).returncode != 0
     print('PASS: restricted root configuration, DNS routing, mainland/global policies, no TUN GFWList')
     template=(ROOT/'ShadowsocksX-NG/abp.js').read_text()
+    gfw = [line for line in base64.b64decode((ROOT/'ShadowsocksX-NG/gfwlist.txt').read_bytes()).decode().splitlines() if line and line[0] not in '![' ]
     for mainland in [False,True]:
         proxy='PROXY 127.0.0.1:1087;' + ('' if mainland else ' DIRECT;')
+        packed = (tmp/'packed-domains.json').read_text() if mainland else '{"packed":""}'
         js=template.replace('__PROXY__',proxy).replace('__MAINLAND__',json.dumps(mainland))
-        js=js.replace('__RULES__',json.dumps(['||blocked.example','@@||allowed.example']))
+        js=js.replace('__RULES__',json.dumps([] if mainland else gfw + ['||blocked.example','@@||allowed.example'],indent=2))
         js=js.replace('__USER_RULES__',json.dumps(['||custom.example','@@||direct.example','||localhost']))
-        js=js.replace('__DIRECT_DOMAINS__',json.dumps(['baidu.com','domestic.example']))
+        js=js.replace('__DIRECT_DOMAINS__',packed)
+        assert len(js.encode()) < 1_048_576, 'PAC exceeds Chromium 1 MB limit'
+        print(('Mainland' if mainland else 'GFWList') + ' PAC: ' + str(len(js.encode())) + ' bytes')
+        if mainland:
+            js+='\nconst expectedDomains = '+json.dumps(domains)+';\nif (Object.keys(mainlandDomains).length !== expectedDomains.length || expectedDomains.some(d => !mainlandDomains[d])) throw Error("Domain packing changed rules");\n'
         js+='''\nconst assert = (host, result) => {const actual = FindProxyForURL('https://' + host + '/', host); if (actual !== result) throw Error(host + ': ' + actual);};\n'''
         expectations={'localhost':'DIRECT;','127.0.0.1':'DIRECT;','::1':'DIRECT;','[::1]':'DIRECT;',
                       'custom.example':proxy,'direct.example':'DIRECT;','www.baidu.com':'DIRECT;',
@@ -57,4 +63,4 @@ with tempfile.TemporaryDirectory(prefix='ss-ng-tests-') as directory:
         for host,result in expectations.items(): js+='assert('+json.dumps(host)+','+json.dumps(result)+');\n'
         (tmp/'pac.js').write_text(js)
         subprocess.run(['node',str(tmp/'pac.js')],check=True)
-    print('PASS: GFWList and mainland PAC, unknown domains, custom overrides, IPv4/IPv6 loopback')
+    print('PASS: PAC policies, exact full-list packing below 1 MB, custom overrides, IPv4/IPv6 loopback')

@@ -770,9 +770,17 @@ for (var i = 0; i < rules.length; i++) {
 }
 
 var mainlandMode = __MAINLAND__;
-var directDomains = __DIRECT_DOMAINS__;
+var directDomainPack = __DIRECT_DOMAINS__;
+var directDomainRecords = directDomainPack.packed.split("|");
 var mainlandDomains = createDict();
-for (var d = 0; d < directDomains.length; d++) mainlandDomains[directDomains[d]] = true;
+var previousDomain = "";
+for (var d = 0; d < directDomainRecords.length; d++) {
+  var record = directDomainRecords[d];
+  if (!record) continue;
+  var separator = record.indexOf(".");
+  previousDomain = previousDomain.substr(0, parseInt(record.substr(0, separator), 16)) + record.substr(separator + 1);
+  mainlandDomains[previousDomain.split("").reverse().join("")] = true;
+}
 var userMatcher = new CombinedMatcher();
 var userRules = __USER_RULES__;
 for (var u = 0; u < userRules.length; u++) userMatcher.add(Filter.fromText(userRules[u]));

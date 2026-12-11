@@ -8,7 +8,12 @@ func check(_ condition: Bool) { precondition(condition) }
         let store = RuleStore(bundleURL: source)
         try FileManager.default.createDirectory(atPath: PACRulesDirPath, withIntermediateDirectories: true, attributes: nil)
         try store.installBundled()
-        check(try store.values(.mainlandDomains).contains("baidu.com"))
+        let mainlandDomains = try store.values(.mainlandDomains)
+        check(mainlandDomains.contains("baidu.com"))
+        let packed = ["packed": compactPACDomains(mainlandDomains)]
+        let packedData = try JSONSerialization.data(withJSONObject: packed)
+        check(packedData.count < 900_000)
+        try packedData.write(to: URL(fileURLWithPath: testRoot + "/packed-domains.json"))
         check(try store.values(.mainlandIP).contains(where: { $0.contains(":") }))
         let good = try Data(contentsOf: source.appendingPathComponent("gfwlist.txt"))
         try store.validate(good, kind: .gfwlist)

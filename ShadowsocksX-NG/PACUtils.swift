@@ -60,7 +60,10 @@ func SyncPac() {
     }
 }
 
+private(set) var PACGenerationError: String?
+
 func GeneratePACFile() -> Bool {
+    PACGenerationError = nil
     let fileMgr = FileManager.default
     // Maker the dir if rulesDirPath is not exesited.
     if !fileMgr.fileExists(atPath: PACRulesDirPath) {
@@ -155,8 +158,9 @@ func GeneratePACFile() -> Bool {
             
             do {
                 // rule lines to json array
+                let mainland = !usingTUN() && routingPolicy() == "mainland"
                 let rulesJsonData: Data
-                    = try JSONSerialization.data(withJSONObject: lines, options: .prettyPrinted)
+                    = try JSONSerialization.data(withJSONObject: mainland ? [] : lines, options: .prettyPrinted)
                 guard let rulesJsonStr = String(data: rulesJsonData, encoding: .utf8),
                     let jsPath = Bundle.main.url(forResource: "abp", withExtension: "js"),
                     let jsStr = try? String(contentsOf: jsPath, encoding: .utf8) else {
@@ -173,13 +177,17 @@ func GeneratePACFile() -> Bool {
                     , with: rulesJsonStr)
                 updatedJS = updatedJS.replacingOccurrences(of: "__PROXY__", with: proxy)
 
-                let mainland = !usingTUN() && routingPolicy() == "mainland"
                 let domains = mainland ? try RuleStore.shared.values(.mainlandDomains) : []
-                let domainData = try JSONSerialization.data(withJSONObject: domains, options: [])
+                let domainData = try JSONSerialization.data(withJSONObject: ["packed": compactPACDomains(domains)], options: [])
                 updatedJS = updatedJS.replacingOccurrences(of: "__MAINLAND__", with: mainland ? "true" : "false")
                 updatedJS = updatedJS.replacingOccurrences(of: "__DIRECT_DOMAINS__", with: String(data: domainData, encoding: .utf8)!)
                 // Write the pac js to file.
                 guard let pacData = updatedJS.data(using: .utf8) else {
+                    return false
+                }
+                guard pacData.count < 1_048_576 else {
+                    PACGenerationError = "生成的 PAC 超过浏览器的 1 MB 限制，未应用新规则。请减少自定义规则，或使用 TUN 模式。"
+                    NSLog("%@", PACGenerationError!)
                     return false
                 }
                 try pacData.write(to: URL(fileURLWithPath: PACFilePath), options: .atomic)
