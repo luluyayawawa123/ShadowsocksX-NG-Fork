@@ -172,9 +172,10 @@ static NSDictionary *SXConfiguration(NSDictionary *request, NSString *interface)
     return @{
         @"log": @{@"level": @"warn", @"timestamp": @YES},
         @"dns": @{@"servers": @[
-            @{@"type": @"udp", @"tag": @"dns-direct", @"server": @"223.5.5.5", @"server_port": @53, @"detour": @"direct"},
+            // New DNS transports dial directly when detour is omitted.
+            @{@"type": @"udp", @"tag": @"dns-direct", @"server": @"223.5.5.5", @"server_port": @53},
             @{@"type": @"https", @"tag": @"dns-proxy", @"server": @"1.1.1.1", @"server_port": @443, @"path": @"/dns-query", @"detour": @"proxy", @"tls": @{@"enabled": @YES, @"server_name": @"cloudflare-dns.com"}}
-        ], @"rules": dnsRules, @"final": @"dns-proxy", @"independent_cache": @YES, @"reverse_mapping": @YES},
+        ], @"rules": dnsRules, @"final": @"dns-proxy", @"reverse_mapping": @YES},
         @"inbounds": @[@{@"type": @"tun", @"tag": @"tun-in", @"interface_name": interface,
                          @"address": @[@"198.18.0.1/30", @"fdfe:dcba:9876::1/126"], @"mtu": @1500,
                          @"auto_route": @YES, @"dns_mode": @"disabled", @"stack": @"mixed"}],

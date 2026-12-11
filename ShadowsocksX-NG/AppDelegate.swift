@@ -11,6 +11,23 @@ import Carbon
 import RxCocoa
 import RxSwift
 
+// Draw mode badges at the original lower-left position, including Retina scales.
+func routingStatusImage(_ badge: String) -> NSImage? {
+    guard let plane = NSImage(named: "menu_icon") else { return nil }
+    let attributes: [NSAttributedString.Key: Any] = [
+        .font: NSFont.boldSystemFont(ofSize: 7), .foregroundColor: NSColor.black
+    ]
+    let text = badge as NSString
+    let image = NSImage(size: plane.size, flipped: false) { rect in
+        plane.draw(in: rect)
+        NSRect(x: 0, y: 0, width: ceil(text.size(withAttributes: attributes).width), height: 7).fill(using: .clear)
+        text.draw(at: NSPoint(x: 0, y: -1), withAttributes: attributes)
+        return true
+    }
+    image.isTemplate = true
+    return image
+}
+
 @NSApplicationMain
 class AppDelegate: NSObject, NSApplicationDelegate, NSUserNotificationCenterDelegate {
     
@@ -222,7 +239,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSUserNotificationCenterDele
                 let toastMessages = [
                     "auto": "Auto Mode By PAC".localized,
                     "global": "Global Mode".localized,
-                    "mainland": "大陆白名单",
+                    "mainland": "大陆白名单模式",
                     "manual": "Manual Mode".localized,
                     "externalPAC": "Auto Mode By External PAC".localized,
                 ]
@@ -341,7 +358,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSUserNotificationCenterDele
         tunCaptureItem.representedObject = "tun"; tunCaptureItem.target = self
         menu.addItem(systemCaptureItem); menu.addItem(tunCaptureItem); captureMenuItem.submenu = menu
         statusMenu.insertItem(captureMenuItem, at: statusMenu.index(of: autoModeMenuItem))
-        mainlandModeItem = NSMenuItem(title: "大陆白名单", action: #selector(selectMainlandMode(_:)), keyEquivalent: "")
+        mainlandModeItem = NSMenuItem(title: "大陆白名单模式", action: #selector(selectMainlandMode(_:)), keyEquivalent: "")
         mainlandModeItem.target = self
         statusMenu.insertItem(mainlandModeItem, at: statusMenu.index(of: globalModeMenuItem))
         for item in statusMenu.items where item.action == #selector(updateGFWList(_:)) {
@@ -654,12 +671,16 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSUserNotificationCenterDele
         let mode: String? = routingPolicy()
         let isOn = defaults.bool(forKey: "ShadowsocksOn")
         if isOn {
+            if usingTUN() {
+                statusItem.image = routingStatusImage(mode == "global" ? "TG" : "TW")
+                return
+            }
             if let m = mode {
                 switch m {
                     case "auto":
                         statusItem.image = NSImage(named: "menu_p_icon")
                     case "mainland":
-                        statusItem.image = NSImage(named: "menu_p_icon")
+                        statusItem.image = routingStatusImage("W")
                     case "global":
                         statusItem.image = NSImage(named: "menu_g_icon")
                     case "manual":

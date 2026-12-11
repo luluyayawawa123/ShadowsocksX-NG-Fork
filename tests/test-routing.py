@@ -1,7 +1,33 @@
 #!/usr/bin/env python3
 """Offline tests only. No VPN, route, DNS or system-proxy changes."""
-import json, os, pathlib, subprocess, tempfile, base64
+import json, os, pathlib, subprocess, tempfile, base64, time
 ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+def check_dns_startup(core, config, path):
+    # Start DNS/outbounds only. No inbounds, listeners, TUN, routes or DNS changes.
+    probe = dict(config, inbounds=[], log={'level': 'info'})
+    path.write_text(json.dumps(probe))
+    with tempfile.TemporaryFile() as output:
+        process = subprocess.Popen([str(core), 'run', '-c', str(path)], stdout=output, stderr=output)
+        started = False
+        try:
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                output.seek(0)
+                log = output.read().decode(errors='replace')
+                if process.poll() is not None:
+                    raise AssertionError('DNS initialization failed:\n' + log)
+                if 'sing-box started' in log:
+                    started = True
+                    break
+                time.sleep(0.05)
+            assert started, 'DNS initialization timed out'
+        finally:
+            process.terminate()
+            try: process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill(); process.wait()
+
 with tempfile.TemporaryDirectory(prefix='ss-ng-tests-') as directory:
     tmp=pathlib.Path(directory)
     for component in ['GCDWebServer','BRLOptionParser']:
@@ -35,6 +61,10 @@ with tempfile.TemporaryDirectory(prefix='ss-ng-tests-') as directory:
         assert config['inbounds'][0]['dns_mode']=='disabled' # DNS lifecycle is owned by the supervisor.
         assert config['dns']['final']=='dns-proxy'
         assert config['dns']['reverse_mapping'] is True
+        assert 'independent_cache' not in config['dns']
+        servers = {server['tag']: server for server in config['dns']['servers']}
+        assert 'detour' not in servers['dns-direct']
+        assert servers['dns-proxy']['detour'] == 'proxy'
         assert any(r.get('domain_suffix')==domains for r in config['route']['rules']) == (mode=='mainland')
         assert any(r.get('ip_cidr')==cidrs for r in config['route']['rules']) == (mode=='mainland')
         if mode=='mainland':
@@ -44,12 +74,14 @@ with tempfile.TemporaryDirectory(prefix='ss-ng-tests-') as directory:
             assert domain_fallback < ip_match # Unknown domains must keep proxy DNS and proxy routing.
         config_path=tmp/(mode+'.json');config_path.write_bytes(generated)
         core=ROOT/'ShadowsocksX-NG/sing-box'
-        if core.exists(): subprocess.run([str(core),'check','-c',str(config_path)],check=True)
+        if core.exists():
+            subprocess.run([str(core),'check','-c',str(config_path)],check=True)
+            check_dns_startup(core, config, tmp/(mode+'-dns-startup.json'))
     request['mode']='auto';path.write_text(json.dumps(request))
     assert subprocess.run([str(harness),str(path)],stdout=subprocess.DEVNULL).returncode != 0
     request['mode']='global';request['customRules']=[{'outbound':'proxy','command':['/bin/sh']}];path.write_text(json.dumps(request))
     assert subprocess.run([str(harness),str(path)],stdout=subprocess.DEVNULL).returncode != 0
-    print('PASS: restricted root configuration, DNS routing, mainland/global policies, no TUN GFWList')
+    print('PASS: restricted root configuration, DNS routing/startup, mainland/global policies, no TUN GFWList')
     template=(ROOT/'ShadowsocksX-NG/abp.js').read_text()
     gfw = [line for line in base64.b64decode((ROOT/'ShadowsocksX-NG/gfwlist.txt').read_bytes()).decode().splitlines() if line and line[0] not in '![' ]
     for mainland in [False,True]:
