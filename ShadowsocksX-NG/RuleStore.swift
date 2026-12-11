@@ -187,6 +187,11 @@ final class RuleStore {
         }
     }
     func installBundled() throws {
+        // Preserve the original migration before creating the new rules directory.
+        let manager = FileManager.default
+        if !manager.fileExists(atPath: PACRulesDirPath) && manager.fileExists(atPath: OldErrorPACRulesDirPath) {
+            try manager.moveItem(atPath: OldErrorPACRulesDirPath, toPath: PACRulesDirPath)
+        }
         try FileManager.default.createDirectory(at: metadataURL.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: nil)
         if FileManager.default.fileExists(atPath: journalURL.path) { try rollback() }
         guard let root = bundleRoot?.appendingPathComponent("rules"),

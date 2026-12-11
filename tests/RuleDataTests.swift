@@ -6,8 +6,12 @@ func check(_ condition: Bool) { precondition(condition) }
     static func main() throws {
         let source = URL(fileURLWithPath: CommandLine.arguments[1])
         let store = RuleStore(bundleURL: source)
-        try FileManager.default.createDirectory(atPath: PACRulesDirPath, withIntermediateDirectories: true, attributes: nil)
+        try FileManager.default.createDirectory(atPath: OldErrorPACRulesDirPath, withIntermediateDirectories: true, attributes: nil)
+        try Data("||legacy.example\n".utf8).write(to: URL(fileURLWithPath: OldErrorPACRulesDirPath + "user-rule.txt"))
+        try Data("personal settings".utf8).write(to: URL(fileURLWithPath: OldErrorPACRulesDirPath + "other-settings.txt"))
         try store.installBundled()
+        check(try String(contentsOfFile: PACRulesDirPath + "user-rule.txt", encoding: .utf8) == "||legacy.example\n")
+        check(try String(contentsOfFile: PACRulesDirPath + "other-settings.txt", encoding: .utf8) == "personal settings")
         let mainlandDomains = try store.values(.mainlandDomains)
         check(mainlandDomains.contains("baidu.com"))
         let packed = ["packed": compactPACDomains(mainlandDomains)]
