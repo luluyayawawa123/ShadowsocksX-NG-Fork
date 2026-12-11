@@ -35,6 +35,12 @@ finish() {
 }
 trap 'finish "$?"' EXIT
 fail() { printf '错误：%s\n' "$*" >&2; exit 1; }
+preferences_remain() {
+    local contents
+    contents=$(defaults "$@" 2>/dev/null) || return 1
+    contents=$(printf '%s' "$contents" | tr -d '[:space:]')
+    [[ -n "$contents" && "$contents" != '{}' ]]
+}
 [[ $(uname -s) == Darwin ]] || fail '仅适用于 macOS。'
 [[ "$TASK_UID" -ne 0 ]] || fail '直接双击运行，不要对整个脚本使用 sudo。'
 [[ -d "$TASK_HOME" && "$TASK_HOME" != / && "$TASK_HOME" != /Users ]] || fail '用户目录无效。'
@@ -118,7 +124,7 @@ for identifier in "$APP_ID" "$LOGIN_ID"; do
     done
     # Verify through the preferences service too, so a cached domain cannot
     # silently survive a successful filesystem deletion.
-    if defaults read "$identifier" >/dev/null 2>&1 || defaults -currentHost read "$identifier" >/dev/null 2>&1; then
+    if preferences_remain read "$identifier" || preferences_remain -currentHost read "$identifier"; then
         printf '[清理失败，仍有偏好设置] %s\n' "$identifier" >&2
         ERRORS=$((ERRORS + 1))
     else
