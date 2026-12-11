@@ -116,10 +116,18 @@ for identifier in "$APP_ID" "$LOGIN_ID"; do
         "$TASK_HOME/Library/Containers/$identifier"; do
         remove_path user "$target"
     done
+    # Verify through the preferences service too, so a cached domain cannot
+    # silently survive a successful filesystem deletion.
+    if defaults read "$identifier" >/dev/null 2>&1 || defaults -currentHost read "$identifier" >/dev/null 2>&1; then
+        printf '[清理失败，仍有偏好设置] %s\n' "$identifier" >&2
+        ERRORS=$((ERRORS + 1))
+    else
+        printf '[已确认无旧偏好设置] %s\n' "$identifier"
+    fi
 done
 for target in "$TASK_HOME/Library/Logs/DiagnosticReports/"ShadowsocksX-NG*.ips \
     "$TASK_HOME/Library/Logs/DiagnosticReports/"ShadowsocksX-NG*.crash; do
     remove_path user "$target"
 done
 [[ "$ERRORS" -eq 0 ]] || fail "有 $ERRORS 项未能完全删除，请查看上面的具体路径和错误。"
-printf '\n卸载完成：应用及上述配置、辅助文件已清理，可以重新安装测试。\n'
+printf '\n卸载完成：应用及上述配置、辅助文件已清理。下次安装将使用默认设置。\n'
