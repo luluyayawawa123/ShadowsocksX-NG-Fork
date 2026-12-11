@@ -6,11 +6,11 @@ all: debug
 
 .PHONY: debug
 debug: deps/dist network-assets set-version
-	xcodebuild -workspace ShadowsocksX-NG.xcworkspace -scheme ShadowsocksX-NG -configuration Debug CURRENT_PROJECT_VERSION=$(BUILD_NUMBER) SYMROOT=$${PWD}/build
+	xcodebuild -workspace ShadowsocksX-NG.xcworkspace -scheme ShadowsocksX-NG -configuration Debug ARCHS="x86_64 arm64" ONLY_ACTIVE_ARCH=NO CURRENT_PROJECT_VERSION=$(BUILD_NUMBER) SYMROOT=$${PWD}/build
 
 .PHONY: release
 release: deps/dist network-assets set-version
-	xcodebuild -workspace ShadowsocksX-NG.xcworkspace -scheme ShadowsocksX-NG -configuration Release CURRENT_PROJECT_VERSION=$(BUILD_NUMBER) SYMROOT=$${PWD}/build
+	xcodebuild -workspace ShadowsocksX-NG.xcworkspace -scheme ShadowsocksX-NG -configuration Release ARCHS="x86_64 arm64" ONLY_ACTIVE_ARCH=NO CURRENT_PROJECT_VERSION=$(BUILD_NUMBER) SYMROOT=$${PWD}/build
 
 .PHONY: debug-dmg release-dmg
 debug-dmg release-dmg: TARGET = $(subst -dmg,,$@)
