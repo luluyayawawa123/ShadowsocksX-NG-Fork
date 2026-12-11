@@ -77,6 +77,8 @@ TUN 使用内置的 sing-box 1.14.9 转发到现有本地 SOCKS5，继续使用�
 
 只修改 Markdown 文档或许可证时，会跳过测试构建；如果同一次提交还修改了程序、构建脚本或规则资源，测试构建仍会运行。
 
+DMG 打包使用 `ditto` 保留框架中的符号链接，并在生成镜像前执行 `codesign --verify --deep --strict`，避免复制过程破坏签名结构。
+
 如要贡献代码，请基于最新的 `develop` 新建独立分支提交修改；分支流程可参考 [GitFlow](https://nvie.com/posts/a-successful-git-branching-model/)。
 
 ## 反馈与许可
