@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""Offline tests only. No VPN, route, DNS or system-proxy changes."""
+import json, os, pathlib, subprocess, tempfile
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+with tempfile.TemporaryDirectory(prefix='ss-ng-tests-') as directory:
+    tmp=pathlib.Path(directory)
+    (tmp/'crypto.h').write_text('#import <CommonCrypto/CommonCrypto.h>\n')
+    command=['swiftc','-module-cache-path',str(ROOT/'build/routing-swift-cache'),'-import-objc-header',str(tmp/'crypto.h'),
+             str(ROOT/'ShadowsocksX-NG/RuleStore.swift'),str(ROOT/'ShadowsocksX-NG/TUNManager.swift'),
+             str(ROOT/'tests/RuleTestSupport.swift'),str(ROOT/'tests/RuleDataTests.swift'),'-o',str(tmp/'rules-test')]
+    subprocess.run(command,check=True)
+    env=dict(os.environ,SS_RULE_TEST_DIR=str(tmp))
+    subprocess.run([str(tmp/'rules-test'),str(ROOT/'ShadowsocksX-NG')],check=True,env=env)
+    harness=tmp/'tun-config'
+    subprocess.run(['clang','-fobjc-arc','-framework','Foundation','-framework','SystemConfiguration',
+                    str(ROOT/'tests/TUNConfigHarness.m'),'-o',str(harness)],check=True)
+    domains=(ROOT/'ShadowsocksX-NG/rules/mainland-domains.txt').read_text().splitlines()
+    cidrs=(ROOT/'ShadowsocksX-NG/rules/mainland-ip.txt').read_text().splitlines()
+    request={'mode':'mainland','socksAddress':'127.0.0.1','socksPort':1086,'domains':domains,'cidrs':cidrs,
+             'bootstrapDomains':['node.example'],'customRules':[{'domain_suffix':['custom.example'],'outbound':'proxy'}]}
+    for mode in ['mainland','global']:
+        request['mode']=mode
+        path=tmp/'request.json';path.write_text(json.dumps(request))
+        generated=subprocess.check_output([str(harness),str(path)])
+        config=json.loads(generated)
+        assert config['route']['final']=='proxy'
+        assert config['inbounds'][0]['dns_mode']=='disabled' # DNS lifecycle is owned by the supervisor.
+        assert config['dns']['final']=='dns-proxy'
+        assert config['dns']['reverse_mapping'] is True
+        assert any(r.get('domain_suffix')==domains for r in config['route']['rules']) == (mode=='mainland')
+        assert any(r.get('ip_cidr')==cidrs for r in config['route']['rules']) == (mode=='mainland')
+        if mode=='mainland':
+            rules=config['route']['rules']
+            domain_fallback=next(i for i,r in enumerate(rules) if r.get('domain_regex')==['.+'])
+            ip_match=next(i for i,r in enumerate(rules) if r.get('ip_cidr')==cidrs)
+            assert domain_fallback < ip_match # Unknown domains must keep proxy DNS and proxy routing.
+        config_path=tmp/(mode+'.json');config_path.write_bytes(generated)
+        core=ROOT/'ShadowsocksX-NG/sing-box'
+        if core.exists(): subprocess.run([str(core),'check','-c',str(config_path)],check=True)
+    request['mode']='auto';path.write_text(json.dumps(request))
+    assert subprocess.run([str(harness),str(path)],stdout=subprocess.DEVNULL).returncode != 0
+    request['mode']='global';request['customRules']=[{'outbound':'proxy','command':['/bin/sh']}];path.write_text(json.dumps(request))
+    assert subprocess.run([str(harness),str(path)],stdout=subprocess.DEVNULL).returncode != 0
+    print('PASS: restricted root configuration, DNS routing, mainland/global policies, no TUN GFWList')
+    template=(ROOT/'ShadowsocksX-NG/abp.js').read_text()
+    for mainland in [False,True]:
+        proxy='PROXY 127.0.0.1:1087;' + ('' if mainland else ' DIRECT;')
+        js=template.replace('__PROXY__',proxy).replace('__MAINLAND__',json.dumps(mainland))
+        js=js.replace('__RULES__',json.dumps(['||blocked.example','@@||allowed.example']))
+        js=js.replace('__USER_RULES__',json.dumps(['||custom.example','@@||direct.example','||localhost']))
+        js=js.replace('__DIRECT_DOMAINS__',json.dumps(['baidu.com','domestic.example']))
+        js+='''\nconst assert = (host, result) => {const actual = FindProxyForURL('https://' + host + '/', host); if (actual !== result) throw Error(host + ': ' + actual);};\n'''
+        expectations={'localhost':'DIRECT;','127.0.0.1':'DIRECT;','::1':'DIRECT;','[::1]':'DIRECT;',
+                      'custom.example':proxy,'direct.example':'DIRECT;','www.baidu.com':'DIRECT;',
+                      'new-overseas.example':proxy if mainland else 'DIRECT;','blocked.example':proxy,
+                      '[2001:4860:4860::8888]':proxy if mainland else 'DIRECT;'}
+        for host,result in expectations.items(): js+='assert('+json.dumps(host)+','+json.dumps(result)+');\n'
+        (tmp/'pac.js').write_text(js)
+        subprocess.run(['node',str(tmp/'pac.js')],check=True)
+    print('PASS: GFWList and mainland PAC, unknown domains, custom overrides, IPv4/IPv6 loopback')

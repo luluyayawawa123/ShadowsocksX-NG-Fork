@@ -17,8 +17,11 @@
 #import <BRLOptionParser/BRLOptionParser.h>
 
 
+#import "TUNSupervisor.h"
+
 int main(int argc, const char * argv[])
 {
+    if (argc > 1 && strncmp(argv[1], "--tun-", 6) == 0) { @autoreleasepool { return SXTUNCommand(argc, argv); } }
     NSString* mode;
     NSString* pacURL;
     NSString* portString;
@@ -211,9 +214,15 @@ int main(int argc, const char * argv[])
             }
         }
         
-        SCPreferencesCommitChanges(prefRef);
-        SCPreferencesApplyChanges(prefRef);
+        BOOL committed = SCPreferencesCommitChanges(prefRef);
+        BOOL applied = committed && SCPreferencesApplyChanges(prefRef);
         SCPreferencesSynchronize(prefRef);
+        if (!applied) {
+            fprintf(stderr, "Could not commit or apply system proxy configuration.\n");
+            AuthorizationFree(authRef, kAuthorizationFlagDefaults);
+            CFRelease(prefRef); return 1;
+        }
+        CFRelease(prefRef);
         
         AuthorizationFree(authRef, kAuthorizationFlagDefaults);
     }

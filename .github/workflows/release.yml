@@ -22,7 +22,11 @@ jobs:
           fetch-depth: 0
 
       - name: Build
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          python3 scripts/prepare-network-assets.py --core
+          python3 tests/test-routing.py
           brew install automake
           brew install autoconf
           brew install libtool

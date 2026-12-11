@@ -32,18 +32,24 @@ jobs:
           fetch-depth: 0
 
       - name: Build
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          python3 scripts/prepare-network-assets.py --core
+          python3 tests/test-routing.py
           brew install automake
           brew install autoconf
           brew install libtool
-          make VERSION="2026.9.2" BUILD_NUMBER="${GITHUB_RUN_NUMBER}" debug
+          make VERSION="2026.12.1" BUILD_NUMBER="${GITHUB_RUN_NUMBER}" debug
           make debug-dmg
-          shasum -a 256 build/Debug/ShadowsocksX-NG.dmg > build/Debug/ShadowsocksX-NG.dmg.checksum
+          cd build/Debug
+          mv ShadowsocksX-NG.dmg ShadowsocksX-NG.2026.12.1-test.dmg
+          shasum -a 256 ShadowsocksX-NG.2026.12.1-test.dmg > ShadowsocksX-NG.2026.12.1-test.dmg.checksum
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ShadowsocksX-NG
+          name: ShadowsocksX-NG.2026.12.1-test
           path: |
-            build/Debug/ShadowsocksX-NG.dmg
-            build/Debug/ShadowsocksX-NG.dmg.checksum
+            build/Debug/ShadowsocksX-NG.2026.12.1-test.dmg
+            build/Debug/ShadowsocksX-NG.2026.12.1-test.dmg.checksum

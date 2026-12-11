@@ -5,11 +5,11 @@ BUILD_NUMBER ?= 1
 all: debug
 
 .PHONY: debug
-debug: deps/dist set-version
+debug: deps/dist network-assets set-version
 	xcodebuild -workspace ShadowsocksX-NG.xcworkspace -scheme ShadowsocksX-NG -configuration Debug CURRENT_PROJECT_VERSION=$(BUILD_NUMBER) SYMROOT=$${PWD}/build
 
 .PHONY: release
-release: deps/dist set-version
+release: deps/dist network-assets set-version
 	xcodebuild -workspace ShadowsocksX-NG.xcworkspace -scheme ShadowsocksX-NG -configuration Release CURRENT_PROJECT_VERSION=$(BUILD_NUMBER) SYMROOT=$${PWD}/build
 
 .PHONY: debug-dmg release-dmg
@@ -33,3 +33,7 @@ deps/dist:
 .PHONY: clean
 clean:
 	$(MAKE) -C deps clean
+
+.PHONY: network-assets
+network-assets:
+	python3 scripts/prepare-network-assets.py --core

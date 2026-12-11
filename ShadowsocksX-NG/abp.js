@@ -769,11 +769,36 @@ for (var i = 0; i < rules.length; i++) {
   defaultMatcher.add(Filter.fromText(rules[i]));
 }
 
+var mainlandMode = __MAINLAND__;
+var directDomains = __DIRECT_DOMAINS__;
+var mainlandDomains = createDict();
+for (var d = 0; d < directDomains.length; d++) mainlandDomains[directDomains[d]] = true;
+var userMatcher = new CombinedMatcher();
+var userRules = __USER_RULES__;
+for (var u = 0; u < userRules.length; u++) userMatcher.add(Filter.fromText(userRules[u]));
+
+
 function FindProxyForURL(url, host) {
   var localHost = host.toLowerCase().replace(/\.$/, "");
   if (localHost === "127.0.0.1" || localHost === "localhost" ||
       localHost === "::1" || localHost === "[::1]") {
     return direct;
+  }
+  var custom = userMatcher.matchesAny(url, host);
+  if (custom instanceof WhitelistFilter) return direct;
+  if (custom instanceof BlockingFilter) return proxy;
+  if (mainlandMode) {
+    if ((localHost.indexOf(".") < 0 && localHost.indexOf(":") < 0) || /\.local$/.test(localHost) ||
+        /^127\./.test(localHost) || /^10\./.test(localHost) || /^192\.168\./.test(localHost) ||
+        /^172\.(1[6-9]|2[0-9]|3[01])\./.test(localHost)) return direct;
+    var domain = localHost;
+    while (domain) {
+      if (mainlandDomains[domain]) return direct;
+      var dot = domain.indexOf(".");
+      if (dot < 0) break;
+      domain = domain.substr(dot + 1);
+    }
+    return proxy;
   }
   if (defaultMatcher.matchesAny(url, host) instanceof BlockingFilter) {
     return proxy;

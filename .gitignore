@@ -82,3 +82,10 @@ ShadowsocksX-NG/privoxy/privoxy
 ShadowsocksX-NG/simple-obfs/obfs-local
 ShadowsocksX-NG/ss-local/ss-local
 ShadowsocksX-NG/v2ray-plugin/v2ray-plugin
+
+# Pinned TUN core is fetched and verified by the build script.
+ShadowsocksX-NG/sing-box
+
+# Python build/test caches
+__pycache__/
+*.pyc

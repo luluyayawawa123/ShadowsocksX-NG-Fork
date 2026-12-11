@@ -1,0 +1,18 @@
+{
+  "mainland-domains": {
+    "file": "mainland-domains.txt",
+    "source": "Loyalsoldier/clash-rules",
+    "sourcePath": "direct.txt",
+    "revision": "770b1f9a5fb1ca27f35d6e4b62a08f7cdde0b2b7",
+    "sourceDate": "2026-12-10T22:35:54Z",
+    "sha256": "40d9dd4f21b833be80425737798c5192e98950baaba6ff2b8c10417a3ba4d5bc"
+  },
+  "mainland-ip": {
+    "file": "mainland-ip.txt",
+    "source": "Loyalsoldier/clash-rules",
+    "sourcePath": "cncidr.txt",
+    "revision": "770b1f9a5fb1ca27f35d6e4b62a08f7cdde0b2b7",
+    "sourceDate": "2026-12-10T22:35:54Z",
+    "sha256": "a2d4a65e5eeee556236411d00b194656992276b80db282df650663e5efbdfaee"
+  }
+}

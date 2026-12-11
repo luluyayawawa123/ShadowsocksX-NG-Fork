@@ -44,7 +44,7 @@ func generateSSLocalLauchAgentPlist() -> Bool {
     let oldSha1Sum = getFileSHA1Sum(plistFilepath)
     
     let defaults = UserDefaults.standard
-    let enableUdpRelay = defaults.bool(forKey: "LocalSocks5.EnableUDPRelay")
+    let enableUdpRelay = defaults.bool(forKey: "LocalSocks5.EnableUDPRelay") || usingTUN()
     let enableVerboseMode = defaults.bool(forKey: "LocalSocks5.EnableVerboseMode")
     
     var arguments = [sslocalPath, "-c", "ss-local-config.json"]
@@ -174,7 +174,7 @@ func SyncSSLocal() {
     let mgr = ServerProfileManager.instance
     if mgr.activeProfileId != nil {
         if let profile = mgr.getActiveProfile() {
-            changed = changed || writeSSLocalConfFile((profile.toJsonConfig()))
+            changed = writeSSLocalConfFile((profile.toJsonConfig())) || changed
         }
         
         let on = UserDefaults.standard.bool(forKey: "ShadowsocksOn")
@@ -427,7 +427,7 @@ func SyncPrivoxy() {
     changed = changed || generatePrivoxyLauchAgentPlist()
     let mgr = ServerProfileManager.instance
     if mgr.activeProfileId != nil {
-        changed = changed || writePrivoxyConfFile()
+        changed = writePrivoxyConfFile() || changed
         
         let on = UserDefaults.standard.bool(forKey: "LocalHTTPOn")
         if on {

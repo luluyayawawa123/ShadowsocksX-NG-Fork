@@ -14,6 +14,8 @@
 @implementation ProxyConfHelper
 
 GCDWebServer *webServer = nil;
+static BOOL lastOperationOK = YES;
+static NSData *servedPACData;
 
 + (BOOL)isVersionOk {
     NSTask *task;
@@ -61,6 +63,8 @@ GCDWebServer *webServer = nil;
     }
 }
 
++ (BOOL)lastOperationSucceeded { return lastOperationOK; }
+
 + (void)callHelper:(NSArray*) arguments {
     NSTask *task;
     task = [[NSTask alloc] init];
@@ -86,6 +90,8 @@ GCDWebServer *webServer = nil;
     NSData *data;
     data = [file readDataToEndOfFile];
 
+    [task waitUntilExit];
+    lastOperationOK = task.terminationStatus == 0;
     NSString *string;
     string = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
     if (string.length > 0) {
@@ -149,6 +155,7 @@ GCDWebServer *webServer = nil;
     //next two lines can open gcdwebserver and work around pac file
     NSString* PACFilePath = [self getPACFilePath];
     [self startPACServer: PACFilePath];
+    if (![webServer isRunning]) { lastOperationOK = NO; return; }
     
     NSURL* url = [NSURL URLWithString: [self getHttpPACUrl]];
     
@@ -233,6 +240,7 @@ GCDWebServer *webServer = nil;
     NSString * routerPath = @"/proxy.pac";
     
     NSData* originalPACData = [NSData dataWithContentsOfFile:PACFilePath];
+    servedPACData = originalPACData;
     
     webServer = [[GCDWebServer alloc] init];
     
@@ -291,7 +299,9 @@ GCDWebServer *webServer = nil;
                                           dispatch_async(dispatch_get_main_queue(), ^{
                                               NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
                                               if ([defaults boolForKey:@"ShadowsocksOn"] &&
-                                                  [[defaults stringForKey:@"ShadowsocksRunningMode"] isEqualToString:@"auto"]) {
+                                                  ([[@"auto", @"mainland"] containsObject:[defaults stringForKey:@"ShadowsocksRunningMode"]]) &&
+                                                  ![[defaults stringForKey:@"TrafficCaptureMode"] isEqualToString:@"tun"] &&
+                                                  ![servedPACData isEqualToData:[NSData dataWithContentsOfFile:[self getPACFilePath]]]) {
                                                   [ProxyConfHelper enablePACProxy];
                                               }
                                           });

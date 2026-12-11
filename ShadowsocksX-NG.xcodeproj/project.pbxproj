@@ -89,6 +89,11 @@
 		C8E42A6C1D4F270A0074C7EA /* UserRulesController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8E42A6A1D4F270A0074C7EA /* UserRulesController.swift */; };
 		C8E42A6E1D4F2CAF0074C7EA /* UserRulesController.xib in Resources */ = {isa = PBXBuildFile; fileRef = C8E42A701D4F2CAF0074C7EA /* UserRulesController.xib */; };
 		F0809FF1595BE2966343D3C7 /* libPods-proxy_conf_helper.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 1E7783AEDB4A3BDDC9FF16AC /* libPods-proxy_conf_helper.a */; };
+		DEC110000000000000000100 /* RuleStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEC110000000000000000000 /* RuleStore.swift */; };
+		DEC110000000000000000101 /* TUNManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEC110000000000000000001 /* TUNManager.swift */; };
+		DEC110000000000000000102 /* rules in Resources */ = {isa = PBXBuildFile; fileRef = DEC110000000000000000002 /* rules */; };
+		DEC110000000000000000103 /* sing-box in Resources */ = {isa = PBXBuildFile; fileRef = DEC110000000000000000003 /* sing-box */; };
+		DEC110000000000000000104 /* tun-recovery.plist in Resources */ = {isa = PBXBuildFile; fileRef = DEC110000000000000000004 /* tun-recovery.plist */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -252,6 +257,11 @@
 		C8E42A721D4F2CB10074C7EA /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/UserRulesController.strings"; sourceTree = "<group>"; };
 		E9E9FB3855DA55D0710EE7BD /* Pods-ShadowsocksX-NG.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-ShadowsocksX-NG.release.xcconfig"; path = "Pods/Target Support Files/Pods-ShadowsocksX-NG/Pods-ShadowsocksX-NG.release.xcconfig"; sourceTree = "<group>"; };
 		FE3237E9FB24D9B924A0E630 /* Pods-ShadowsocksX-NG.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-ShadowsocksX-NG.debug.xcconfig"; path = "Pods/Target Support Files/Pods-ShadowsocksX-NG/Pods-ShadowsocksX-NG.debug.xcconfig"; sourceTree = "<group>"; };
+		DEC110000000000000000000 /* RuleStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RuleStore.swift"; sourceTree = "<group>"; };
+		DEC110000000000000000001 /* TUNManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TUNManager.swift"; sourceTree = "<group>"; };
+		DEC110000000000000000002 /* rules */ = {isa = PBXFileReference; lastKnownFileType = folder; path = "rules"; sourceTree = "<group>"; };
+		DEC110000000000000000003 /* sing-box */ = {isa = PBXFileReference; lastKnownFileType = compiled.mach-o.executable; path = "sing-box"; sourceTree = "<group>"; };
+		DEC110000000000000000004 /* tun-recovery.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "tun-recovery.plist"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -352,6 +362,11 @@
 		9B0BFFE71D0460A70040E62B /* ShadowsocksX-NG */ = {
 			isa = PBXGroup;
 			children = (
+				DEC110000000000000000004 /* tun-recovery.plist */,
+				DEC110000000000000000003 /* sing-box */,
+				DEC110000000000000000002 /* rules */,
+				DEC110000000000000000001 /* TUNManager.swift */,
+				DEC110000000000000000000 /* RuleStore.swift */,
 				9BB706A51D1B982300551F0E /* SWBApplication.m */,
 				9BB706A61D1B982300551F0E /* SWBApplication.h */,
 				9B3FFF511D09DBA20019A709 /* ShadowsocksX-NG-Bridging-Header.h */,
@@ -644,6 +659,9 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				DEC110000000000000000104 /* tun-recovery.plist in Resources */,
+				DEC110000000000000000103 /* sing-box in Resources */,
+				DEC110000000000000000102 /* rules in Resources */,
 				9B5D132A2154A62600F99F03 /* install_kcptun.sh in Resources */,
 				9BBE7B751F508A0E00E8FFE5 /* fix_dir_owner.sh in Resources */,
 				9BAA66382329636200F5CC99 /* user-privoxy.config in Resources */,
@@ -780,6 +798,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				DEC110000000000000000101 /* TUNManager.swift in Sources */,
+				DEC110000000000000000100 /* RuleStore.swift in Sources */,
 				9B3FFF171D072FDE0019A709 /* LaunchAtLoginController.m in Sources */,
 				9B7725E6232E30C50062299F /* PACURLFormatter.swift in Sources */,
 				9B86459D1E7C2CAD00A84029 /* ProxyInterfacesViewCtrl.swift in Sources */,

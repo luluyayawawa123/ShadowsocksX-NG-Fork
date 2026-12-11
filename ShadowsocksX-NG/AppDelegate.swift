@@ -48,6 +48,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSUserNotificationCenterDele
 
     let kProfileMenuItemIndexBase = 100
 
+    private var captureMenuItem: NSMenuItem!
+    private var systemCaptureItem: NSMenuItem!
+    private var tunCaptureItem: NSMenuItem!
+    private var mainlandModeItem: NSMenuItem!
+    private var updateRulesMenuItem: NSMenuItem?
+    private var routingGeneration = 0
     var statusItem: NSStatusItem!
     static let StatusItemIconWidth: CGFloat = NSStatusItem.variableLength
     
@@ -93,6 +99,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSUserNotificationCenterDele
         defaults.register(defaults: [
             "ShadowsocksOn": true,
             "ShadowsocksRunningMode": "auto",
+            "TrafficCaptureMode": "system",
+            "TUNPolicy": "mainland",
             "LocalSocks5.ListenPort": NSNumber(value: 1086 as UInt16),
             "LocalSocks5.ListenAddress": "127.0.0.1",
             "PacServer.BindToLocalhost": NSNumber(value: true as Bool),
@@ -110,10 +118,26 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSUserNotificationCenterDele
             "ExternalPACURL": "",
             "EnableSwitchMode.PAC": true,
             "EnableSwitchMode.Global": true,
+            "EnableSwitchMode.Mainland": true,
             "EnableSwitchMode.Manual": false,
             "EnableSwitchMode.ExternalPAC": false,
             ])
         
+        do { try RuleStore.shared.installBundled() }
+        catch { NSLog("Install bundled routing rules: %@", error.localizedDescription) }
+        installRoutingMenu()
+        RuleStore.shared.onUpdateStateChanged = { [weak self] busy in
+            self?.updateRulesMenuItem?.title = busy ? "正在更新分流规则…" : "更新分流规则…"
+            self?.updateRulesMenuItem?.isEnabled = !busy
+        }
+        TUNManager.shared.onUnexpectedStop = { [weak self] in
+            guard let self = self, usingTUN() else { return }
+            UserDefaults.standard.set("system", forKey: "TrafficCaptureMode")
+            self.applyRoutingConfiguration(recoverOnFailure: false) { error in
+                self.updateRunningModeMenu()
+                RuleStore.shared.present("TUN 已停止", summary: error == nil ? "TUN 内核已退出，已切回系统代理。" : "TUN 内核已退出，系统代理恢复也失败。", detail: error?.localizedDescription ?? "TUN 会话的 DNS 已由辅助程序恢复。请检查节点后重新启用 TUN。")
+            }
+        }
         statusItem = NSStatusBar.system.statusItem(withLength: AppDelegate.StatusItemIconWidth)
         let image : NSImage = NSImage(named: "menu_icon")!
         image.isTemplate = true
@@ -141,7 +165,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSUserNotificationCenterDele
                 }
                 self.updateServersMenu()
                 self.updateRunningModeMenu()
-                SyncSSLocal()
+                self.applyConfig()
             }
         )
         _ = notifyCenter.rx.notification(NOTIFY_TOGGLE_RUNNING_SHORTCUT)
@@ -150,23 +174,29 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSUserNotificationCenterDele
             })
         _ = notifyCenter.rx.notification(NOTIFY_SWITCH_PROXY_MODE_SHORTCUT)
             .subscribe(onNext: { noti in
-                let mode = defaults.string(forKey: "ShadowsocksRunningMode")!
+                guard !RuleStore.shared.updating else { return }
+                let mode = routingPolicy()
                 
                 var enabledModeList: [String] = []
-                if defaults.bool(forKey: "EnableSwitchMode.PAC") {
-                    enabledModeList.append("auto")
-                }
-                if defaults.bool(forKey: "EnableSwitchMode.Global") {
-                    enabledModeList.append("global")
-                }
-                if defaults.bool(forKey: "EnableSwitchMode.Manual") {
-                    enabledModeList.append("manual")
-                }
-                if defaults.bool(forKey: "EnableSwitchMode.ExternalPAC")
-                    && self.externalPACModeMenuItem.isEnabled {
-                    enabledModeList.append("externalPAC")
-                }
+                if usingTUN() { enabledModeList = ["mainland", "global"] }
+                else {
+                    if defaults.bool(forKey: "EnableSwitchMode.PAC") {
+                        enabledModeList.append("auto")
+                    }
+                    if defaults.bool(forKey: "EnableSwitchMode.Global") {
+                        enabledModeList.append("global")
+                    }
+                    if defaults.bool(forKey: "EnableSwitchMode.Manual") {
+                        enabledModeList.append("manual")
+                    }
+                    if defaults.bool(forKey: "EnableSwitchMode.ExternalPAC")
+                        && self.externalPACModeMenuItem.isEnabled {
+                        enabledModeList.append("externalPAC")
+                    }
                 
+                    if defaults.bool(forKey: "EnableSwitchMode.Mainland") { enabledModeList.append("mainland") }
+                }
+
                 if enabledModeList.isEmpty {
                     return
                 }
@@ -183,7 +213,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSUserNotificationCenterDele
                     nextMode = enabledModeList[0]
                 }
                 
-                defaults.setValue(nextMode, forKey: "ShadowsocksRunningMode")
+                defaults.setValue(nextMode, forKey: usingTUN() ? "TUNPolicy" : "ShadowsocksRunningMode")
                 
                 self.updateRunningModeMenu()
                 self.applyConfig()
@@ -192,6 +222,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSUserNotificationCenterDele
                 let toastMessages = [
                     "auto": "Auto Mode By PAC".localized,
                     "global": "Global Mode".localized,
+                    "mainland": "大陆白名单",
                     "manual": "Manual Mode".localized,
                     "externalPAC": "Auto Mode By External PAC".localized,
                 ]
@@ -223,31 +254,117 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSUserNotificationCenterDele
     
     func applicationWillTerminate(_ aNotification: Notification) {
         // Insert code here to tear down your application
+        TUNManager.shared.stopForTermination()
         StopSSLocal()
         StopPrivoxy()
         ProxyConfHelper.disableProxy()
     }
 
     func applyConfig() {
+        applyRoutingConfiguration(recoverOnFailure: true) { _ in }
+    }
+
+    func applyRoutingConfiguration(recoverOnFailure: Bool, completion: @escaping (Error?) -> Void) {
+        routingGeneration += 1
+        let generation = routingGeneration
         SyncSSLocal()
-        
         let defaults = UserDefaults.standard
-        let isOn = defaults.bool(forKey: "ShadowsocksOn")
-        let mode = defaults.string(forKey: "ShadowsocksRunningMode")
-        
-        if isOn {
-            if mode == "auto" {
-                ProxyConfHelper.enablePACProxy()
-            } else if mode == "global" {
-                ProxyConfHelper.enableGlobalProxy()
-            } else if mode == "manual" {
+        let enabled = defaults.bool(forKey: "ShadowsocksOn")
+        let policy = routingPolicy()
+        func finished(_ error: Error?) {
+            guard generation == self.routingGeneration else { completion(RuleStore.failure("代理设置已改变，请重试更新。")); return }
+            self.updateRunningModeMenu()
+            completion(error)
+        }
+        if enabled && usingTUN() {
+            do {
+                guard #available(macOS 11.0, *) else { throw RuleStore.failure("TUN 模式需要 macOS 11 或更新版本。系统代理模式仍可使用。") }
+                guard let profile = ServerProfileManager.instance.getActiveProfile() else { throw RuleStore.failure("请先选择有效的 Shadowsocks 节点。") }
+                let domains = policy == "mainland" ? try RuleStore.shared.values(.mainlandDomains) : []
+                let cidrs = policy == "mainland" ? try RuleStore.shared.values(.mainlandIP) : []
+                let rules = try String(contentsOfFile: PACUserRuleFilePath, encoding: .utf8)
+                let request = try TUNRequestBuilder.make(policy: policy,
+                    socksAddress: defaults.string(forKey: "LocalSocks5.ListenAddress") ?? "127.0.0.1",
+                    port: defaults.integer(forKey: "LocalSocks5.ListenPort"), nodeHost: profile.serverHost,
+                    userRules: rules, domains: domains, cidrs: cidrs)
                 ProxyConfHelper.disableProxy()
-            } else if mode == "externalPAC" {
-                ProxyConfHelper.enableExternalPACProxy()
+                TUNManager.shared.configure(request) { error in
+                    guard generation == self.routingGeneration else { completion(RuleStore.failure("代理设置已改变。")); return }
+                    if let error = error, recoverOnFailure {
+                        defaults.set("system", forKey: "TrafficCaptureMode")
+                        self.applyRoutingConfiguration(recoverOnFailure: false) { recoveryError in
+                            RuleStore.shared.present("TUN 启用失败", summary: recoveryError == nil ? "已恢复系统代理模式。" : "系统代理恢复失败，请关闭代理后重试。", detail: error.localizedDescription)
+                            completion(error)
+                        }
+                    } else { finished(error) }
+                }
+            } catch {
+                if recoverOnFailure {
+                    defaults.set("system", forKey: "TrafficCaptureMode")
+                    self.applyRoutingConfiguration(recoverOnFailure: false) { recoveryError in
+                        RuleStore.shared.present("无法启用 TUN", summary: recoveryError == nil ? "已保留系统代理模式。" : "系统代理未能恢复。", detail: error.localizedDescription)
+                        completion(error)
+                    }
+                } else { finished(error) }
             }
         } else {
-            ProxyConfHelper.disableProxy()
+            TUNManager.shared.stop { error in
+                guard generation == self.routingGeneration else { finished(error); return }
+                if let error = error { finished(error); return }
+                if enabled {
+                    if policy == "auto" || policy == "mainland" {
+                        guard GeneratePACFile() else { finished(RuleStore.failure("PAC 生成失败。请检查规则文件、磁盘空间和权限。")); return }
+                        ProxyConfHelper.enablePACProxy()
+                    } else if policy == "global" { ProxyConfHelper.enableGlobalProxy() }
+                    else if policy == "externalPAC" { ProxyConfHelper.enableExternalPACProxy() }
+                    else { ProxyConfHelper.disableProxy() }
+                } else { ProxyConfHelper.disableProxy() }
+                finished(ProxyConfHelper.lastOperationSucceeded() ? nil : RuleStore.failure("系统代理未能应用，请检查管理员辅助程序。"))
+            }
         }
+    }
+
+    func updateRoutingRules() {
+        RuleStore.shared.update { done in
+            guard GeneratePACFile() else { done(RuleStore.failure("PAC 生成失败，请检查磁盘空间、权限和自定义规则。")); return }
+            self.applyRoutingConfiguration(recoverOnFailure: false, completion: done)
+        }
+    }
+
+    private func installRoutingMenu() {
+        captureMenuItem = NSMenuItem(title: "接管方式：系统代理", action: nil, keyEquivalent: "")
+        let menu = NSMenu(title: "接管方式")
+        systemCaptureItem = NSMenuItem(title: "系统代理", action: #selector(selectCaptureMode(_:)), keyEquivalent: "")
+        systemCaptureItem.representedObject = "system"; systemCaptureItem.target = self
+        tunCaptureItem = NSMenuItem(title: "TUN", action: #selector(selectCaptureMode(_:)), keyEquivalent: "")
+        tunCaptureItem.representedObject = "tun"; tunCaptureItem.target = self
+        menu.addItem(systemCaptureItem); menu.addItem(tunCaptureItem); captureMenuItem.submenu = menu
+        statusMenu.insertItem(captureMenuItem, at: statusMenu.index(of: autoModeMenuItem))
+        mainlandModeItem = NSMenuItem(title: "大陆白名单", action: #selector(selectMainlandMode(_:)), keyEquivalent: "")
+        mainlandModeItem.target = self
+        statusMenu.insertItem(mainlandModeItem, at: statusMenu.index(of: globalModeMenuItem))
+        for item in statusMenu.items where item.action == #selector(updateGFWList(_:)) {
+            item.title = "更新分流规则…"; updateRulesMenuItem = item
+        }
+    }
+
+    @objc private func selectCaptureMode(_ sender: NSMenuItem) {
+        guard !RuleStore.shared.updating, let mode = sender.representedObject as? String else { return }
+        UserDefaults.standard.set(mode, forKey: "TrafficCaptureMode")
+        applyConfig()
+    }
+
+    @objc private func selectMainlandMode(_ sender: NSMenuItem) {
+        guard !RuleStore.shared.updating else { return }
+        do {
+            _ = try RuleStore.shared.values(.mainlandDomains)
+            if usingTUN() { _ = try RuleStore.shared.values(.mainlandIP) }
+        } catch {
+            RuleStore.shared.present("无法启用大陆白名单", summary: "缺少可用规则，当前代理模式保持不变。", detail: error.localizedDescription)
+            return
+        }
+        UserDefaults.standard.set("mainland", forKey: usingTUN() ? "TUNPolicy" : "ShadowsocksRunningMode")
+        updateRunningModeMenu(); applyConfig()
     }
 
     // MARK: - UI Methods
@@ -346,6 +463,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSUserNotificationCenterDele
     }
 
     @IBAction func selectPACMode(_ sender: NSMenuItem) {
+        guard !RuleStore.shared.updating else { return }
         let defaults = UserDefaults.standard
         defaults.setValue("auto", forKey: "ShadowsocksRunningMode")
         updateRunningModeMenu()
@@ -353,13 +471,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSUserNotificationCenterDele
     }
     
     @IBAction func selectGlobalMode(_ sender: NSMenuItem) {
+        guard !RuleStore.shared.updating else { return }
         let defaults = UserDefaults.standard
-        defaults.setValue("global", forKey: "ShadowsocksRunningMode")
+        defaults.setValue("global", forKey: usingTUN() ? "TUNPolicy" : "ShadowsocksRunningMode")
         updateRunningModeMenu()
         applyConfig()
     }
     
     @IBAction func selectManualMode(_ sender: NSMenuItem) {
+        guard !RuleStore.shared.updating else { return }
         let defaults = UserDefaults.standard
         defaults.setValue("manual", forKey: "ShadowsocksRunningMode")
         updateRunningModeMenu()
@@ -367,6 +487,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSUserNotificationCenterDele
     }
     
     @IBAction func selectExternalPACMode(_ sender: NSMenuItem) {
+        guard !RuleStore.shared.updating else { return }
         let defaults = UserDefaults.standard
         defaults.setValue("externalPAC", forKey: "ShadowsocksRunningMode")
         updateRunningModeMenu()
@@ -485,13 +606,18 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSUserNotificationCenterDele
             }
         }
 
+        let tun = usingTUN()
+        captureMenuItem.title = tun ? "接管方式：TUN" : "接管方式：系统代理"
+        systemCaptureItem.state = tun ? .off : .on; tunCaptureItem.state = tun ? .on : .off
+        autoModeMenuItem.isHidden = tun; manualModeMenuItem.isHidden = tun; externalPACModeMenuItem.isHidden = tun
+        mainlandModeItem.state = routingPolicy() == "mainland" ? .on : .off
         // Update running mode state
         autoModeMenuItem.state = .off
         globalModeMenuItem.state = .off
         manualModeMenuItem.state = .off
         externalPACModeMenuItem.state = .off
         
-        let mode = defaults.string(forKey: "ShadowsocksRunningMode")
+        let mode = routingPolicy()
         if mode == "auto" {
             autoModeMenuItem.state = .on
         } else if mode == "global" {
@@ -524,12 +650,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSUserNotificationCenterDele
     
     func updateStatusMenuImage() {
         let defaults = UserDefaults.standard
-        let mode = defaults.string(forKey: "ShadowsocksRunningMode")
+        let mode: String? = routingPolicy()
         let isOn = defaults.bool(forKey: "ShadowsocksOn")
         if isOn {
             if let m = mode {
                 switch m {
                     case "auto":
+                        statusItem.image = NSImage(named: "menu_p_icon")
+                    case "mainland":
                         statusItem.image = NSImage(named: "menu_p_icon")
                     case "global":
                         statusItem.image = NSImage(named: "menu_g_icon")

@@ -16,33 +16,6 @@ let PACUserRuleFilePath = PACRulesDirPath + "user-rule.txt"
 let PACFilePath = PACRulesDirPath + "gfwlist.js"
 let GFWListFilePath = PACRulesDirPath + "gfwlist.txt"
 
-private func decodedGFWList(_ encoded: Data) -> String? {
-    guard let decoded = Data(base64Encoded: encoded, options: .ignoreUnknownCharacters),
-        let text = String(data: decoded, encoding: .utf8),
-        text.hasPrefix("[AutoProxy") else {
-        return nil
-    }
-    return text
-}
-
-private func gfwListModifiedDate(in text: String) -> Date? {
-    guard let header = text.components(separatedBy: .newlines).first(where: { $0.hasPrefix("! Last Modified: ") }) else {
-        return nil
-    }
-    let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "en_US_POSIX")
-    formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss Z"
-    return formatter.date(from: String(header.dropFirst("! Last Modified: ".count)))
-}
-
-func gfwListModifiedDate(at path: String) -> Date? {
-    guard let encoded = try? Data(contentsOf: URL(fileURLWithPath: path)),
-        let text = decodedGFWList(encoded) else {
-        return nil
-    }
-    return gfwListModifiedDate(in: text)
-}
-
 func shouldInstallBundledGFWList() -> Bool {
     if !FileManager.default.fileExists(atPath: GFWListFilePath) {
         return true
@@ -70,14 +43,15 @@ private func pacProxyDirective() -> String? {
     var sin6 = sockaddr_in6()
     let host = address.withCString { inet_pton(AF_INET6, $0, &sin6.sin6_addr) } == 1 ? "[\(address)]" : address
     let endpoint = "\(host):\(port)"
-    return useHTTP ? "PROXY \(endpoint); DIRECT;" : "SOCKS5 \(endpoint); SOCKS \(endpoint); DIRECT;"
+    let fallback = !usingTUN() && routingPolicy() == "mainland" ? "" : " DIRECT;"
+    return useHTTP ? "PROXY \(endpoint);\(fallback)" : "SOCKS5 \(endpoint); SOCKS \(endpoint);\(fallback)"
 }
 
 func SyncPac() {
     let defaults = UserDefaults.standard
     guard let proxy = pacProxyDirective() else { return }
     // The version also refreshes existing PAC files with the loopback bypass.
-    let signature = "1|\(proxy)"
+    let signature = "2|\(routingPolicy())|\(proxy)"
     if defaults.string(forKey: "PAC.ProxySignature") != signature ||
         !FileManager.default.fileExists(atPath: PACFilePath) || shouldInstallBundledGFWList() {
         if !GeneratePACFile() {
@@ -140,10 +114,12 @@ func GeneratePACFile() -> Bool {
                 return false
             }
             var lines = str.components(separatedBy: CharacterSet.newlines)
+            var userRules: [String] = []
             
             do {
                 let userRuleStr = try String(contentsOfFile: PACUserRuleFilePath, encoding: String.Encoding.utf8)
                 let userRuleLines = userRuleStr.components(separatedBy: CharacterSet.newlines)
+                userRules = userRuleLines.filter { !$0.isEmpty && !$0.hasPrefix("!") && !$0.hasPrefix("[") }
                 
                 lines = userRuleLines + lines.filter { (line) in
                     // ignore the rule from gwf if user provide same rule for the same url
@@ -190,17 +166,24 @@ func GeneratePACFile() -> Bool {
                 // Get raw pac js
                 var updatedJS = jsStr
                 
+                let userData = try JSONSerialization.data(withJSONObject: userRules, options: [])
+                updatedJS = updatedJS.replacingOccurrences(of: "__USER_RULES__", with: String(data: userData, encoding: .utf8)!)
                 // Replace rules placeholder in pac js
                 updatedJS = updatedJS.replacingOccurrences(of: "__RULES__"
                     , with: rulesJsonStr)
                 updatedJS = updatedJS.replacingOccurrences(of: "__PROXY__", with: proxy)
 
+                let mainland = !usingTUN() && routingPolicy() == "mainland"
+                let domains = mainland ? try RuleStore.shared.values(.mainlandDomains) : []
+                let domainData = try JSONSerialization.data(withJSONObject: domains, options: [])
+                updatedJS = updatedJS.replacingOccurrences(of: "__MAINLAND__", with: mainland ? "true" : "false")
+                updatedJS = updatedJS.replacingOccurrences(of: "__DIRECT_DOMAINS__", with: String(data: domainData, encoding: .utf8)!)
                 // Write the pac js to file.
                 guard let pacData = updatedJS.data(using: .utf8) else {
                     return false
                 }
                 try pacData.write(to: URL(fileURLWithPath: PACFilePath), options: .atomic)
-                UserDefaults.standard.set("1|\(proxy)", forKey: "PAC.ProxySignature")
+                UserDefaults.standard.set("2|\(routingPolicy())|\(proxy)", forKey: "PAC.ProxySignature")
                 
                 return true
             } catch {
@@ -214,121 +197,7 @@ func GeneratePACFile() -> Bool {
     return false
 }
 
-private func gfwListDateDescription(_ date: Date) -> String {
-    let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "en_US_POSIX")
-    formatter.timeZone = TimeZone(secondsFromGMT: 0)
-    formatter.dateFormat = "yyyy-MM-dd HH:mm 'UTC'"
-    return formatter.string(from: date)
-}
-
-private func currentGFWListStatus() -> String {
-    let rulesStatus: String
-    if let date = gfwListModifiedDate(at: GFWListFilePath) {
-        rulesStatus = String(format: "Local GFWList date: %@.".localized, gfwListDateDescription(date))
-    } else {
-        rulesStatus = "No valid local GFWList is available.".localized
-    }
-    let pacStatus = FileManager.default.fileExists(atPath: PACFilePath)
-        ? "An existing PAC file is available.".localized
-        : "No PAC file is available.".localized
-    return rulesStatus + "\n" + pacStatus
-}
-
-private func showGFWListUpdateResult(_ title: String, detail: String, success: Bool) {
-    DispatchQueue.main.async {
-        let alert = NSAlert()
-        alert.messageText = title.localized
-        alert.informativeText = detail
-        alert.alertStyle = success ? .informational : .warning
-        NSApp.activate(ignoringOtherApps: true)
-        alert.runModal()
-    }
-}
-
-private func showGFWListUpdateFailure(_ reason: String) {
-    showGFWListUpdateResult("GFWList update failed.",
-        detail: reason + "\n\n" + currentGFWListStatus(), success: false)
-}
-
+// Kept as an entry point for the existing menu action.
 func UpdatePACFromGFWList() {
-    // Make the dir if rulesDirPath is not exesited.
-    if !FileManager.default.fileExists(atPath: PACRulesDirPath) {
-        do {
-            try FileManager.default.createDirectory(atPath: PACRulesDirPath
-                , withIntermediateDirectories: true, attributes: nil)
-        } catch {
-            showGFWListUpdateFailure("Cannot create the rules folder. Check disk space and permissions.".localized)
-            return
-        }
-    }
-    
-    guard let url = UserDefaults.standard.string(forKey: "GFWListURL"), !url.isEmpty else {
-        showGFWListUpdateFailure("No GFWList download URL is configured.".localized)
-        return
-    }
-    AF.request(url)
-        .validate()
-        .responseString {
-            response in
-            switch response.result {
-            case .success(let downloaded):
-                let downloadedData = Data(downloaded.utf8)
-                guard let downloadedRules = decodedGFWList(downloadedData),
-                    let downloadedDate = gfwListModifiedDate(in: downloadedRules) else {
-                    showGFWListUpdateFailure("The download is not a valid dated GFWList. Check the configured URL.".localized)
-                    return
-                }
-                let listURL = URL(fileURLWithPath: GFWListFilePath)
-                let oldData = try? Data(contentsOf: listURL)
-                let localRules = oldData.flatMap { decodedGFWList($0) }
-                let localDate = localRules.flatMap { gfwListModifiedDate(in: $0) }
-                let bundledDate = Bundle.main.path(forResource: "gfwlist", ofType: "txt")
-                    .flatMap { gfwListModifiedDate(at: $0) }
-                if let newestDate = [localDate, bundledDate].compactMap({ $0 }).max(),
-                    downloadedDate < newestDate {
-                    showGFWListUpdateResult("GFWList update not needed.",
-                        detail: String(format: "The downloaded rules are older (%@). Your newer local or built-in rules were kept.".localized,
-                            gfwListDateDescription(downloadedDate)) + "\n\n" + currentGFWListStatus(), success: true)
-                    return
-                }
-                if downloadedRules == localRules {
-                    if GeneratePACFile() {
-                        showGFWListUpdateResult("GFWList is already up to date.",
-                            detail: String(format: "The local rules already match the download (%@); no list update is needed. PAC was refreshed.".localized,
-                                gfwListDateDescription(downloadedDate)), success: true)
-                    } else {
-                        showGFWListUpdateFailure("The rules match, but PAC generation failed. Check disk space, permissions, and custom rules.".localized)
-                    }
-                    return
-                }
-                do {
-                    try downloadedData.write(to: listURL, options: .atomic)
-                    if GeneratePACFile() {
-                        showGFWListUpdateResult("GFWList and PAC updated.",
-                            detail: String(format: "Downloaded and applied GFWList dated %@. Your custom rules were kept.".localized,
-                                gfwListDateDescription(downloadedDate)), success: true)
-                    } else {
-                        do {
-                            if let oldData = oldData {
-                                try oldData.write(to: listURL, options: .atomic)
-                            } else {
-                                try FileManager.default.removeItem(at: listURL)
-                            }
-                            showGFWListUpdateFailure("PAC generation failed. The previous rules were restored; check disk space, permissions, and custom rules.".localized)
-                        } catch {
-                            showGFWListUpdateFailure("PAC generation failed, and the previous rules could not be restored. Check disk space and permissions.".localized)
-                        }
-                    }
-                } catch {
-                    showGFWListUpdateFailure("The rules could not be saved. Check disk space and permissions.".localized)
-                }
-            case .failure:
-                if let statusCode = response.response?.statusCode {
-                    showGFWListUpdateFailure(String(format: "The server returned HTTP %d. Check the download URL or try again later.".localized, statusCode))
-                } else {
-                    showGFWListUpdateFailure("Download failed. Check your network connection and GFWList URL, then try again.".localized)
-                }
-            }
-        }
+    (NSApp.delegate as? AppDelegate)?.updateRoutingRules()
 }
