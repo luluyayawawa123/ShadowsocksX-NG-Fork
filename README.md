@@ -8,7 +8,7 @@
 
 从本仓库的 [Releases 页面](https://github.com/luluyayawawa123/ShadowsocksX-NG-Fork/releases)下载 DMG，打开后将 `ShadowsocksX-NG.app` 拖入“应用程序”。覆盖安装前先退出正在运行的旧版。覆盖应用不会删除已有的服务器配置或自定义 PAC 规则。
 
-正式 Release 提供带版本号的 DMG 和校验文件，例如 `ShadowsocksX-NG.2026.9.3.dmg`。正式构建的 Actions 下载包名为 `ShadowsocksX-NG.2026.9.3.zip`，其中包含同名 DMG 和校验文件。
+正式 Release 提供带版本号的 DMG 和校验文件，例如 `ShadowsocksX-NG.2026.12.1.dmg`。正式构建的 Actions 下载包名为 `ShadowsocksX-NG.2026.12.1.zip`，其中包含同名 DMG 和校验文件。
 
 ## 本维护版本的改动
 
@@ -67,7 +67,7 @@ TUN 使用内置的 sing-box 1.14.9 转发到现有本地 SOCKS5，继续使用�
 
 工程的最低 macOS 部署目标设为 10.12；较旧系统的实际兼容性取决于构建工具和依赖，当前发布包未逐一验证。自行编译需要 Xcode、CocoaPods 和项目依赖。仓库默认开发分支是 `develop`。
 
-推送分支代码会运行 [测试构建](https://github.com/luluyayawawa123/ShadowsocksX-NG-Fork/actions/workflows/feature.yml)。从要发布的提交创建并推送新版本 Tag，会运行 [正式构建](https://github.com/luluyayawawa123/ShadowsocksX-NG-Fork/actions/workflows/release.yml)，自动生成 DMG、校验文件和 GitHub Release。
+推送分支代码会运行 [测试构建](https://github.com/luluyayawawa123/ShadowsocksX-NG-Fork/actions/workflows/feature.yml)。仅修改文档或 GitHub Actions 流程文件时跳过测试构建，需要时可在 Actions 页面手动运行。从要发布的提交创建并推送新版本 Tag，会运行 [正式构建](https://github.com/luluyayawawa123/ShadowsocksX-NG-Fork/actions/workflows/release.yml)，自动生成 DMG、校验文件和 GitHub Release。测试版和正式版均明确编译 Intel、Apple 芯片两种架构。
 
 只修改 Markdown 文档或许可证时，会跳过测试构建；如果同一次提交还修改了程序、构建脚本或规则资源，测试构建仍会运行。
 

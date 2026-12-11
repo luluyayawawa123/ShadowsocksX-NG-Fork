@@ -1,6 +1,7 @@
 name: Feature Building
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - '*'
@@ -9,6 +10,7 @@ on:
       - '**/*.markdown'
       - '**/*.rst'
       - 'LICENSE'
+      - '.github/workflows/**'
   pull_request:
     branches:
       - '*'
@@ -17,6 +19,7 @@ on:
       - '**/*.markdown'
       - '**/*.rst'
       - 'LICENSE'
+      - '.github/workflows/**'
 
 jobs:
   build:
