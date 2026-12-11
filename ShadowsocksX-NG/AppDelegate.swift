@@ -326,7 +326,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSUserNotificationCenterDele
 
     func updateRoutingRules() {
         RuleStore.shared.update { done in
-            guard GeneratePACFile() else { done(RuleStore.failure(PACGenerationError ?? "PAC 生成失败，请检查磁盘空间、权限和自定义规则。")); return }
+            // The selected policy refreshes its own runtime. Unused rule types
+            // must not prevent independent successful updates from being saved.
             self.applyRoutingConfiguration(recoverOnFailure: false, completion: done)
         }
     }
