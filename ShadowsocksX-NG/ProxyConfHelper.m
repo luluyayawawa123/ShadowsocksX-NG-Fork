@@ -299,7 +299,7 @@ static NSData *servedPACData;
                                           dispatch_async(dispatch_get_main_queue(), ^{
                                               NSUserDefaults* defaults = [NSUserDefaults standardUserDefaults];
                                               if ([defaults boolForKey:@"ShadowsocksOn"] &&
-                                                  ([[@"auto", @"mainland"] containsObject:[defaults stringForKey:@"ShadowsocksRunningMode"]]) &&
+                                                  ([@[@"auto", @"mainland"] containsObject:[defaults stringForKey:@"ShadowsocksRunningMode"]]) &&
                                                   ![[defaults stringForKey:@"TrafficCaptureMode"] isEqualToString:@"tun"] &&
                                                   ![servedPACData isEqualToData:[NSData dataWithContentsOfFile:[self getPACFilePath]]]) {
                                                   [ProxyConfHelper enablePACProxy];

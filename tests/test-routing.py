@@ -4,6 +4,14 @@ import json, os, pathlib, subprocess, tempfile, base64
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory(prefix='ss-ng-tests-') as directory:
     tmp=pathlib.Path(directory)
+    for component in ['GCDWebServer','BRLOptionParser']:
+        headers=tmp/component;headers.mkdir()
+        for path in (ROOT/'Pods'/component).rglob('*.h'):
+            (headers/path.name).symlink_to(path)
+    for source in ['ShadowsocksX-NG/ProxyConfHelper.m','proxy_conf_helper/main.m']:
+        subprocess.run(['clang','-fsyntax-only','-fobjc-arc','-fmodules','-I',str(tmp),str(ROOT/source)],check=True)
+    subprocess.run(['swiftc','-frontend','-parse','-swift-version','5',
+                    *[str(ROOT/'ShadowsocksX-NG'/name) for name in ['AppDelegate.swift','PACUtils.swift','UserRulesController.swift']]],check=True)
     (tmp/'crypto.h').write_text('#import <CommonCrypto/CommonCrypto.h>\n')
     command=['swiftc','-module-cache-path',str(ROOT/'build/routing-swift-cache'),'-import-objc-header',str(tmp/'crypto.h'),
              str(ROOT/'ShadowsocksX-NG/RuleStore.swift'),str(ROOT/'ShadowsocksX-NG/TUNManager.swift'),
