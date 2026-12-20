@@ -8,7 +8,9 @@
 
 从本仓库的 [Releases 页面](https://github.com/luluyayawawa123/ShadowsocksX-NG-Fork/releases)下载 DMG，打开后将 `ShadowsocksX-NG.app` 拖入“应用程序”。覆盖安装前先退出正在运行的旧版。覆盖应用不会删除已有的服务器配置或自定义 PAC 规则。
 
-正式 Release 提供带版本号的 DMG 和校验文件，例如 `ShadowsocksX-NG.2026.12.1.dmg`。正式构建的 Actions 下载包名为 `ShadowsocksX-NG.2026.12.1.zip`，其中包含同名 DMG 和校验文件。
+正式 Release 提供带版本号的 DMG 和校验文件，例如 `ShadowsocksX-NG.2026.12.2.dmg`。正式构建的 Actions 下载包名为 `ShadowsocksX-NG.2026.12.2.zip`，其中包含同名 DMG 和校验文件。
+
+`2026.12.2` 更新了安装包内置的三份分流规则，新安装首次运行即可使用，无需先在线更新。各项来源日期和升级说明见[本版发布说明](docs/releases/2026.12.2.md)。
 
 ## 本维护版本的改动
 
