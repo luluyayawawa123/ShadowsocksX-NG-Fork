@@ -3,16 +3,16 @@
     "file": "mainland-domains.txt",
     "source": "Loyalsoldier/clash-rules",
     "sourcePath": "direct.txt",
-    "revision": "770b1f9a5fb1ca27f35d6e4b62a08f7cdde0b2b7",
-    "sourceDate": "2026-12-10T22:35:54Z",
-    "sha256": "40d9dd4f21b833be80425737798c5192e98950baaba6ff2b8c10417a3ba4d5bc"
+    "revision": "5225aae3d75af52a2ae359eb7385d9967000900e",
+    "sourceDate": "2026-12-19T22:34:27Z",
+    "sha256": "063769d0c9e8c0e3069388056b420c59c4ec1ce86275fec060e1da9111d0a84a"
   },
   "mainland-ip": {
     "file": "mainland-ip.txt",
     "source": "Loyalsoldier/clash-rules",
     "sourcePath": "cncidr.txt",
-    "revision": "770b1f9a5fb1ca27f35d6e4b62a08f7cdde0b2b7",
-    "sourceDate": "2026-12-10T22:35:54Z",
-    "sha256": "a2d4a65e5eeee556236411d00b194656992276b80db282df650663e5efbdfaee"
+    "revision": "5225aae3d75af52a2ae359eb7385d9967000900e",
+    "sourceDate": "2026-12-19T22:34:27Z",
+    "sha256": "c7307d287bf70375194b864715737a60d821ad8780cf1e68173c2cedcdb6ddd0"
   }
 }
