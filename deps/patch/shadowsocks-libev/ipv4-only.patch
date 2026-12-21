@@ -1,0 +1,64 @@
+--- a/src/local.c
++++ b/src/local.c
+@@ -357,4 +357,24 @@
+         close_and_free_remote(EV_A_ remote);
+         close_and_free_server(EV_A_ server);
++        return -1;
++    }
++
++    // Reject IPv6 destinations, including literals supplied as SOCKS domains.
++    // UDP ASSOCIATE above describes the local endpoint, not a destination.
++    int reject_ipv6 = request->atyp == SOCKS5_ATYP_IPV6;
++    if (request->atyp == SOCKS5_ATYP_DOMAIN) {
++        if (buf->len < request_len + 1)
++            return -1;
++        size_t length = (uint8_t)buf->data[request_len];
++        if (buf->len < request_len + 1 + length + 2)
++            return -1;
++        reject_ipv6 = memchr(buf->data + request_len + 1, ':', length) != NULL;
++    }
++    if (reject_ipv6) {
++        response.rep = SOCKS5_REP_ADDRTYPE_NOT_SUPPORTED;
++        if (server_handshake_reply(EV_A_ w, 0, &response) == 0) {
++            close_and_free_remote(EV_A_ remote);
++            close_and_free_server(EV_A_ server);
++        }
+         return -1;
+     }
+@@ -1668,2 +1688,18 @@
++    // Resolve the node once, before starting SIP003, TCP or UDP. Never
++    // resolve website domains locally. Only the in-memory node is pinned.
++    char node_ipv4[MAX_REMOTE_NUM][INET_ADDRSTRLEN];
++    for (int n = 0; n < remote_num; n++) {
++        struct addrinfo hints = { .ai_family = AF_INET, .ai_socktype = SOCK_STREAM };
++        struct addrinfo *result = NULL;
++        if (!remote_addr[n].host || strchr(remote_addr[n].host, ':') ||
++            getaddrinfo(remote_addr[n].host, NULL, &hints, &result) != 0)
++            FATAL("Shadowsocks node has no usable IPv4 address");
++        const struct sockaddr_in *addr = (const struct sockaddr_in *)result->ai_addr;
++        if (!inet_ntop(AF_INET, &addr->sin_addr, node_ipv4[n], sizeof(node_ipv4[n])))
++            FATAL("Invalid IPv4 node address");
++        freeaddrinfo(result);
++        remote_addr[n].host = node_ipv4[n];
++    }
++
+     if (plugin != NULL) {
+         uint16_t port = get_local_port();
+--- a/src/udprelay.c
++++ b/src/udprelay.c
+@@ -1002,4 +1002,6 @@
+     tx += buf->len;
+ #endif
++    if (buf->len < 5)
++        goto CLEAN_UP;
+     uint8_t frag = *(uint8_t *)(buf->data + 2);
+     offset += 3;
+@@ -1126,4 +1128,8 @@
+     int addr_header_len = parse_udprelay_header(buf->data + offset, buf->len - offset,
+                                                 host, port, &dst_addr);
++#ifdef MODULE_LOCAL
++    if (dst_addr.ss_family == AF_INET6 || strchr(host, ':'))
++        goto CLEAN_UP;
++#endif
+     if (addr_header_len == 0) {
+         // error in parse header

@@ -5,11 +5,11 @@ BUILD_NUMBER ?= 1
 all: debug
 
 .PHONY: debug
-debug: deps/dist network-assets set-version
+debug: deps/dist/.ipv4-built network-assets set-version
 	xcodebuild -workspace ShadowsocksX-NG.xcworkspace -scheme ShadowsocksX-NG -configuration Debug ARCHS="x86_64 arm64" ONLY_ACTIVE_ARCH=NO CURRENT_PROJECT_VERSION=$(BUILD_NUMBER) SYMROOT=$${PWD}/build
 
 .PHONY: release
-release: deps/dist network-assets set-version
+release: deps/dist/.ipv4-built network-assets set-version
 	xcodebuild -workspace ShadowsocksX-NG.xcworkspace -scheme ShadowsocksX-NG -configuration Release ARCHS="x86_64 arm64" ONLY_ACTIVE_ARCH=NO CURRENT_PROJECT_VERSION=$(BUILD_NUMBER) SYMROOT=$${PWD}/build
 
 .PHONY: debug-dmg release-dmg
@@ -28,8 +28,9 @@ debug-dmg release-dmg:
 set-version:
 	agvtool new-marketing-version $(VERSION)
 
-deps/dist:
+deps/dist/.ipv4-built: deps/patch/shadowsocks-libev/ipv4-only.patch deps/Makefile
 	$(MAKE) -C deps
+	touch $@
 
 .PHONY: clean
 clean:

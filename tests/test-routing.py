@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory(prefix='ss-ng-tests-') as directory:
     for source in ['ShadowsocksX-NG/ProxyConfHelper.m','proxy_conf_helper/main.m']:
         subprocess.run(['clang','-fsyntax-only','-fobjc-arc','-fmodules','-I',str(tmp),str(ROOT/source)],check=True)
     subprocess.run(['swiftc','-frontend','-parse','-swift-version','5',
-                    *[str(ROOT/'ShadowsocksX-NG'/name) for name in ['AppDelegate.swift','PACUtils.swift','UserRulesController.swift']]],check=True)
+                    *[str(ROOT/'ShadowsocksX-NG'/name) for name in ['AppDelegate.swift','LaunchAgentUtils.swift','PACUtils.swift','UserRulesController.swift']]],check=True)
     (tmp/'crypto.h').write_text('#import <CommonCrypto/CommonCrypto.h>\n')
     command=['swiftc','-module-cache-path',str(ROOT/'build/routing-swift-cache'),'-import-objc-header',str(tmp/'crypto.h'),
              str(ROOT/'ShadowsocksX-NG/RuleStore.swift'),str(ROOT/'ShadowsocksX-NG/TUNManager.swift'),
@@ -51,7 +51,8 @@ with tempfile.TemporaryDirectory(prefix='ss-ng-tests-') as directory:
     domains=(ROOT/'ShadowsocksX-NG/rules/mainland-domains.txt').read_text().splitlines()
     cidrs=(ROOT/'ShadowsocksX-NG/rules/mainland-ip.txt').read_text().splitlines()
     request={'mode':'mainland','socksAddress':'127.0.0.1','socksPort':1086,'domains':domains,'cidrs':cidrs,
-             'bootstrapDomains':['node.example'],'customRules':[{'domain_suffix':['custom.example'],'outbound':'proxy'}]}
+             'bootstrapDomains':['node.example'],'customRules':[{'domain_suffix':['direct.example'],'outbound':'direct'},
+                                                               {'domain_suffix':['proxy.baidu.com'],'outbound':'proxy'}]}
     for mode in ['mainland','global']:
         request['mode']=mode
         path=tmp/'request.json';path.write_text(json.dumps(request))
@@ -65,10 +66,27 @@ with tempfile.TemporaryDirectory(prefix='ss-ng-tests-') as directory:
         servers = {server['tag']: server for server in config['dns']['servers']}
         assert 'detour' not in servers['dns-direct']
         assert servers['dns-proxy']['detour'] == 'proxy'
+        dns=config['dns']['rules']
+        for i,rule in enumerate(dns):
+            if rule.get('action')=='predefined':
+                assert rule['rcode']=='NOERROR' and set(rule['query_type'])=={'AAAA','HTTPS','SVCB'}
+            if rule.get('server')=='dns-proxy':
+                assert dns[i-1]['action']=='predefined' and dns[i-1]['domain_suffix']==rule['domain_suffix']
+        assert dns[0]['domain']==['node.example'] and dns[0]['action']=='predefined'
+        assert dns[1]['server']=='dns-direct'
+        assert dns[2]['domain_suffix']==['direct.example'] and dns[2]['server']=='dns-direct'
+        assert dns[-1]['action']=='predefined' and 'domain_suffix' not in dns[-1]
+        rules=config['route']['rules']
+        assert rules[-1]=={'ip_version':6,'action':'reject','no_drop':True}
+        for i,rule in enumerate(rules):
+            if rule.get('outbound')=='proxy':
+                expected=dict(rule,ip_version=6,action='reject',no_drop=True)
+                del expected['outbound']
+                assert rules[i-1]==expected
         assert any(r.get('domain_suffix')==domains for r in config['route']['rules']) == (mode=='mainland')
         assert any(r.get('ip_cidr')==cidrs for r in config['route']['rules']) == (mode=='mainland')
         if mode=='mainland':
-            rules=config['route']['rules']
+            assert dns[-2]['domain_suffix']==domains and dns[-2]['server']=='dns-direct'
             domain_fallback=next(i for i,r in enumerate(rules) if r.get('domain_regex')==['.+'])
             ip_match=next(i for i,r in enumerate(rules) if r.get('ip_cidr')==cidrs)
             assert domain_fallback < ip_match # Unknown domains must keep proxy DNS and proxy routing.
@@ -85,7 +103,7 @@ with tempfile.TemporaryDirectory(prefix='ss-ng-tests-') as directory:
     template=(ROOT/'ShadowsocksX-NG/abp.js').read_text()
     gfw = [line for line in base64.b64decode((ROOT/'ShadowsocksX-NG/gfwlist.txt').read_bytes()).decode().splitlines() if line and line[0] not in '![' ]
     for mainland in [False,True]:
-        proxy='PROXY 127.0.0.1:1087;' + ('' if mainland else ' DIRECT;')
+        proxy='PROXY 127.0.0.1:1087;'
         packed = (tmp/'packed-domains.json').read_text() if mainland else '{"packed":""}'
         js=template.replace('__PROXY__',proxy).replace('__MAINLAND__',json.dumps(mainland))
         js=js.replace('__RULES__',json.dumps([] if mainland else gfw + ['||blocked.example','@@||allowed.example'],indent=2))

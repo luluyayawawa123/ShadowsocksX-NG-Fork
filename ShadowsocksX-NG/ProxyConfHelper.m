@@ -18,6 +18,7 @@ static BOOL lastOperationOK = YES;
 static NSData *servedPACData;
 
 + (BOOL)isVersionOk {
+    if (![[NSFileManager defaultManager] isExecutableFileAtPath:kShadowsocksHelper]) return NO;
     NSTask *task;
     task = [[NSTask alloc] init];
     [task setLaunchPath:kShadowsocksHelper];
@@ -41,10 +42,9 @@ static NSData *servedPACData;
     NSString *str;
     str = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
     
-    if (![str isGreaterThanOrEqualTo: kProxyConfHelperVersion]) {
-        return NO;
-    }
-    return YES;
+    [task waitUntilExit];
+    return task.terminationStatus == 0 && str.length > 0 &&
+           [str compare:kProxyConfHelperVersion options:NSNumericSearch] != NSOrderedAscending;
 }
 
 + (void)install {

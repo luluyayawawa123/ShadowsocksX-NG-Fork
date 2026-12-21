@@ -30,6 +30,7 @@ universal:
 		$${PWD}/dist/aarch64/shadowsocks-libev/bin/ss-local \
 		-create \
 		-output $${PWD}/dist/universal/shadowsocks-libev/bin/ss-local
+	python3 ../tests/test-ss-local.py dist/universal/shadowsocks-libev/bin/ss-local
 	cp $${PWD}/dist/universal/shadowsocks-libev/bin/ss-local $${PWD}/../ShadowsocksX-NG/ss-local/
 
 	# privoxy
@@ -153,20 +154,24 @@ mbedtls:
 		&& make clean
 
 .PHONY: shadowsocks-libev
-shadowsocks-libev: pcre libev c-ares libsodium mbedtls 
-	cd shadowsocks-libev \
+shadowsocks-libev: pcre libev c-ares libsodium mbedtls
+	# Patch an isolated source tree for each architecture, never the submodule.
+	mkdir -p dist/$(ARCH)/ss-src
+	rsync -ac --exclude=.git shadowsocks-libev/ dist/$(ARCH)/ss-src/
+	cd dist/$(ARCH)/ss-src \
+		&& patch -f -p1 < ../../../patch/shadowsocks-libev/ipv4-only.patch \
 		&& ./autogen.sh \
-		&& CFLAGS="-target $(TARGET)" LDFLAGS="-lresolv" ./configure --prefix $${PWD}/../dist/$(ARCH)/shadowsocks-libev \
+		&& CFLAGS="-target $(TARGET)" LDFLAGS="-lresolv" ./configure --prefix $${PWD}/../shadowsocks-libev \
 		--host=$(TARGET) \
 		--disable-dependency-tracking \
 		--enable-static \
 		--disable-shared \
 		--disable-documentation \
-		--with-mbedtls=$${PWD}/../dist/$(ARCH)/mbedtls \
-		--with-pcre=$${PWD}/../dist/$(ARCH)/pcre \
-		--with-sodium=$${PWD}/../dist/$(ARCH)/libsodium \
-		--with-cares=$${PWD}/../dist/$(ARCH)/c-ares \
-		--with-ev=$${PWD}/../dist/$(ARCH)/libev \
+		--with-mbedtls=$${PWD}/../mbedtls \
+		--with-pcre=$${PWD}/../pcre \
+		--with-sodium=$${PWD}/../libsodium \
+		--with-cares=$${PWD}/../c-ares \
+		--with-ev=$${PWD}/../libev \
 		&& make -j$(JOBS) \
 		&& make install \
 		&& make clean

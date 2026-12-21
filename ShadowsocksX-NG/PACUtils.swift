@@ -43,8 +43,8 @@ private func pacProxyDirective() -> String? {
     var sin6 = sockaddr_in6()
     let host = address.withCString { inet_pton(AF_INET6, $0, &sin6.sin6_addr) } == 1 ? "[\(address)]" : address
     let endpoint = "\(host):\(port)"
-    let fallback = !usingTUN() && routingPolicy() == "mainland" ? "" : " DIRECT;"
-    return useHTTP ? "PROXY \(endpoint);\(fallback)" : "SOCKS5 \(endpoint); SOCKS \(endpoint);\(fallback)"
+    // A refused IPv6 destination must never turn into a direct retry.
+    return useHTTP ? "PROXY \(endpoint);" : "SOCKS5 \(endpoint); SOCKS \(endpoint);"
 }
 
 func SyncPac() {

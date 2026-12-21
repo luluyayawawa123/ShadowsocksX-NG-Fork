@@ -111,6 +111,8 @@ func InstallSSLocal() {
     let homeDir = NSHomeDirectory()
     let appSupportDir = homeDir+APP_SUPPORT_DIR
     if fileMgr.fileExists(atPath: appSupportDir + "ss-local/ss-local") {
+        // A previous version may have left the old forwarding process loaded.
+        StopSSLocal()
         do {
             try fileMgr.removeItem(atPath: appSupportDir + "ss-local/ss-local")
         } catch {
@@ -185,7 +187,9 @@ func SyncSSLocal() {
                     deadline: DispatchTime.now() + DispatchTimeInterval.seconds(1),
                     execute: {
                         () in
-                        StartSSLocal()
+                        if UserDefaults.standard.bool(forKey: "ShadowsocksOn") && mgr.activeProfileId != nil {
+                            StartSSLocal()
+                        }
                     })
             } else {
                 StartSSLocal()

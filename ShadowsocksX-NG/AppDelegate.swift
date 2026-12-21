@@ -284,18 +284,32 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSUserNotificationCenterDele
     func applyRoutingConfiguration(recoverOnFailure: Bool, completion: @escaping (Error?) -> Void) {
         routingGeneration += 1
         let generation = routingGeneration
-        SyncSSLocal()
         let defaults = UserDefaults.standard
+        // Keep existing IPv6 profiles editable, but never activate an unusable node.
+        let unsupportedNode = defaults.bool(forKey: "ShadowsocksOn") &&
+            ServerProfileManager.instance.getActiveProfile()?.serverHost.contains(":") == true
+        if unsupportedNode {
+            defaults.set(false, forKey: "ShadowsocksOn")
+            updateMainMenu()
+        }
+        SyncSSLocal()
         let enabled = defaults.bool(forKey: "ShadowsocksOn")
         let policy = routingPolicy()
         func finished(_ error: Error?) {
             guard generation == self.routingGeneration else { completion(RuleStore.failure("代理设置已改变，请重试更新。")); return }
             self.updateRunningModeMenu()
             completion(error)
+            if unsupportedNode {
+                let alert = NSAlert()
+                alert.messageText = "当前节点使用 IPv6 地址，代理未启用"
+                alert.informativeText = "已保留节点配置。请选择 IPv4 节点或能解析到 IPv4 的域名，再打开代理。"
+                alert.runModal()
+            }
         }
         if enabled && usingTUN() {
             do {
                 guard #available(macOS 11.0, *) else { throw RuleStore.failure("TUN 模式需要 macOS 11 或更新版本。系统代理模式仍可使用。") }
+                guard ProxyConfHelper.isVersionOk() else { throw RuleStore.failure("TUN 辅助程序尚未更新。请退出并重新打开软件，按提示授权安装。") }
                 guard let profile = ServerProfileManager.instance.getActiveProfile() else { throw RuleStore.failure("请先选择有效的 Shadowsocks 节点。") }
                 let domains = policy == "mainland" ? try RuleStore.shared.values(.mainlandDomains) : []
                 let cidrs = policy == "mainland" ? try RuleStore.shared.values(.mainlandIP) : []
@@ -399,7 +413,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSUserNotificationCenterDele
         self.updateMainMenu()
         self.applyConfig()
         
-        if showToast {
+        if showToast && isOn == defaults.bool(forKey: "ShadowsocksOn") {
             if isOn {
                 self.makeToast("Shadowsocks: On".localized)
             }
@@ -539,9 +553,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSUserNotificationCenterDele
         let spMgr = ServerProfileManager.instance
         let newProfile = spMgr.profiles[index]
         if newProfile.uuid != spMgr.activeProfileId {
+            guard !newProfile.serverHost.contains(":") else {
+                let alert = NSAlert()
+                alert.messageText = "无法切换到 IPv6 节点"
+                alert.informativeText = "当前节点未变。请选择 IPv4 地址或能解析到 IPv4 的域名。"
+                alert.runModal()
+                return
+            }
             spMgr.setActiveProfiledId(newProfile.uuid)
             updateServersMenu()
-            SyncSSLocal()
             applyConfig()
         }
         updateRunningModeMenu()

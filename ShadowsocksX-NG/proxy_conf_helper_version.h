@@ -9,6 +9,6 @@
 #ifndef proxy_conf_helper_version_h
 #define proxy_conf_helper_version_h
 
-#define kProxyConfHelperVersion @"2.0.1"
+#define kProxyConfHelperVersion @"2.0.2"
 
 #endif /* proxy_conf_helper_version_h */

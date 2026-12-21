@@ -13,6 +13,7 @@
 @interface ProxyConfHelper : NSObject
 
 + (void)install;
++ (BOOL)isVersionOk;
 + (BOOL)lastOperationSucceeded;
 
 + (void)enablePACProxy;

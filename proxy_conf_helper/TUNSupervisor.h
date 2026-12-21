@@ -129,6 +129,27 @@ static NSArray *SXCustomRules(id object) {
     }
     return result;
 }
+// Return NODATA, not NXDOMAIN. HTTPS and SVCB can advertise IPv6 via ipv6hint
+// even to clients that did not ask for AAAA. Keep A on the original resolver.
+static void SXIPv4DNS(NSMutableArray *rules, NSDictionary *match) {
+    NSMutableDictionary *empty = [match mutableCopy];
+    empty[@"query_type"] = @[@"AAAA", @"HTTPS", @"SVCB"];
+    empty[@"action"] = @"predefined";
+    empty[@"rcode"] = @"NOERROR";
+    [rules addObject:empty];
+}
+
+// Keep the original first-match order, including direct IPv6 exceptions.
+static void SXIPv4Proxy(NSMutableArray *rules, NSDictionary *match) {
+    NSMutableDictionary *reject = [match mutableCopy];
+    [reject removeObjectForKey:@"outbound"];
+    reject[@"ip_version"] = @6;
+    reject[@"action"] = @"reject";
+    reject[@"no_drop"] = @YES;
+    [rules addObject:reject];
+    if (match.count) [rules addObject:match]; // The final proxy is implicit.
+}
+
 static NSDictionary *SXConfiguration(NSDictionary *request, NSString *interface) {
     NSString *mode = request[@"mode"];
     if (![@[@"mainland", @"global"] containsObject:mode]) return nil;
@@ -140,15 +161,20 @@ static NSDictionary *SXConfiguration(NSDictionary *request, NSString *interface)
     NSArray *bootstrap = SXStrings(request[@"bootstrapDomains"], YES), *custom = SXCustomRules(request[@"customRules"]);
     if (!domains || !cidrs || !bootstrap || !custom || ([mode isEqualToString:@"mainland"] && (domains.count < 100 || cidrs.count < 100))) return nil;
     NSMutableArray *dnsRules = [NSMutableArray array];
-    if (bootstrap.count) [dnsRules addObject:@{@"domain": bootstrap, @"action": @"route", @"server": @"dns-direct"}];
+    if (bootstrap.count) {
+        SXIPv4DNS(dnsRules, @{@"domain": bootstrap});
+        [dnsRules addObject:@{@"domain": bootstrap, @"action": @"route", @"server": @"dns-direct"}];
+    }
     // Direct-only custom domains are resolved domestically; forced proxy domains remotely.
     for (NSDictionary *rule in custom) {
         if (rule[@"ip_cidr"]) continue;
         NSMutableDictionary *dns = [rule mutableCopy]; [dns removeObjectForKey:@"outbound"];
+        if ([rule[@"outbound"] isEqual:@"proxy"]) SXIPv4DNS(dnsRules, dns);
         dns[@"server"] = [rule[@"outbound"] isEqual:@"direct"] ? @"dns-direct" : @"dns-proxy";
         [dnsRules addObject:dns];
     }
     if ([mode isEqual:@"mainland"]) [dnsRules addObject:@{@"domain_suffix": domains, @"action": @"route", @"server": @"dns-direct"}];
+    SXIPv4DNS(dnsRules, @{});
     struct passwd *user = getpwuid(getuid());
     if (!user) return nil;
     NSString *base = [@(user->pw_dir) stringByAppendingPathComponent:@"Library/Application Support/ShadowsocksX-NG"];
@@ -162,12 +188,16 @@ static NSDictionary *SXConfiguration(NSDictionary *request, NSString *interface)
         @{@"ip_is_private": @YES, @"action": @"route", @"outbound": @"direct"},
         @{@"domain": @[@"localhost"], @"domain_suffix": @[@"local"], @"action": @"route", @"outbound": @"direct"}
     ]];
-    [rules addObjectsFromArray:custom];
+    for (NSDictionary *rule in custom) {
+        if ([rule[@"outbound"] isEqual:@"proxy"]) SXIPv4Proxy(rules, rule);
+        else [rules addObject:rule];
+    }
     if ([mode isEqual:@"mainland"]) {
         [rules addObject:@{@"domain_suffix": domains, @"action": @"route", @"outbound": @"direct"}];
-        [rules addObject:@{@"domain_regex": @[@".+"], @"action": @"route", @"outbound": @"proxy"}];
+        SXIPv4Proxy(rules, @{@"domain_regex": @[@".+"], @"action": @"route", @"outbound": @"proxy"});
         [rules addObject:@{@"ip_cidr": cidrs, @"action": @"route", @"outbound": @"direct"}];
     }
+    SXIPv4Proxy(rules, @{});
     NSString *local = [socks isEqual:@"::"] ? @"::1" : ([@[@"0.0.0.0", @"localhost"] containsObject:socks] ? @"127.0.0.1" : socks);
     return @{
         @"log": @{@"level": @"warn", @"timestamp": @YES},
